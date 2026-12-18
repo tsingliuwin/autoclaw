@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- poster-maker skill v1.2.1: the render-series script forwards font flags, plus a font selection guide.
+
+### Fixed
+- **Background starts pass the command gates**: `start_background_process` skipped the confirmation step, so an unattended run without `--yes` could still launch commands in the background while `execute_shell_command` was denied. Foreground shell and background starts now share one gate implementation (`destructiveCommandRefusal` / `confirmCommandRun` in `src/tools/core.ts`): without `--yes` a start asks on an attached terminal and is denied without one, and `--allow-dangerous` now applies to background starts as well (it was ignored there before).
+
+## 1.3.8 (2026-10-10)
+
+### Added
+- **Headless batch warning**: a batch started without `--yes` and without a terminal warns up front that every shell command will be denied.
+- **`autoclaw doctor` Skills check**: discovered skill count plus skipped/broken skill directories, surfaced headlessly.
+- **`skill install -p/--project`**: installs into `.autoclaw/skills/` so project skills can be committed and shared with a team.
+- **Skills manifest cache**: the system-prompt skill manifest is built once per process instead of rescanning every skill directory for each agent in a large batch; install/remove invalidate it.
+- **Run artifact retention**: `~/.autoclaw/output` is pruned after 7 days and `~/.autoclaw/logs/runs.jsonl` is rotated once it exceeds 2 MB, so unattended swarms do not fill the disk.
+- Skills: code2media 1.3.0, poster-maker 1.2.0, invoice-maker 1.1.0 — pre-flight lint warnings for Tailwind utilities typed into `class` and for CJK text with no CJK font registered, the flex-shrink column-compression trap documented in the syntax guide, and a poster-maker social-post-series scenario (render-series script plus templates).
+
+### Changed
+- **Monotonic-clock deadlines**: task deadlines, start time and duration use `performance.now()`, so NTP corrections or manual clock changes can no longer stretch or cut an unattended batch's timeouts.
+- **Retry hardening**: 409 is now retryable, backoff is capped at 30s and jittered ±25%, so concurrent agents hitting a shared 429 do not retry in lockstep.
+- **Batch output at concurrency > 1**: per-task progress detail is suppressed and stdout keeps only the one-line-per-task summary; `runToolQuietly` is reference-counted so concurrent agents cannot clobber each other's console redirect.
+- Command dispatch moved to `parseAsync` at the end of `index.ts`: async action failures reach the Fatal Error handler instead of becoming unhandled rejections.
+- AGENTS.md gains an explicit Concurrency Model section; README (en/zh) documents AutoClaw as a rollout harness for agentic-RL frameworks such as Agent Lightning.
+
+### Fixed
+- **Batch results are persisted incrementally**: each result line is appended the moment its task finishes, so a crashed or killed batch keeps completed work and `--resume` has a real checkpoint (previously everything was written once at the end and lost on interrupt).
+- **Batch interrupt exit code**: Ctrl+C during a batch exits `130` instead of reporting success to orchestrators.
+- **NaN caps guard**: `maxSteps` / `taskTimeoutMs` values that parse to `NaN` fall back to the defaults instead of silently disabling both caps.
+
+## 1.3.7 (2026-09-06)
+
+### Added
+- **poster-maker scenario playbook** (skill v1.1.0): `references/scenario-playbook.md` — layout formula families, a per-scenario composition/color/focal-point matrix, information hierarchy and pitfalls across promo, event, recruitment, festival, food, knowledge, formal and brand scenarios, platform cover rules and text-over-image techniques. `SKILL.md` gains a scenario quick-reference table, fixes the Xiaohongshu cover to 3:4 1080x1440 and adds the ≤3-colors and grouping-gap rules to the quality checklist.
+- **Skill zips tracked in-repo** as downloadable store artifacts, named after the skill version (`<name>-skill-<version>.zip`).
+
+### Changed
+- **Skill zip layout flattened**: `SKILL.md` sits at the zip root, with no wrapper directories.
+- **Skill descriptions rewritten**: scenario-led triggers with no overlap between skills, Chinese trigger words front-loaded, and the skill manifest entry raised to 400 characters.
+- poster-maker v1.1.1: the quality checklist gains a self-check for Tailwind utilities typed into `class`, which the renderer silently drops.
+- code2media v1.2.2: description quoted so it passes strict-YAML upload validation.
+
+### Security
+- `nodemailer` 9.1.1 (8.0.6 had 4 HIGH advisories, including GHSA-p6gq-j5cr-w38f) and `undici` 7.29.0 (the 7.0.0–7.28.0 range carried 12 HIGH advisories); `npm audit` reported 0 vulnerabilities after the bump.
+
+## 1.3.6 (2026-09-03)
+
+### Added
+- **Deterministic rendering tools** `render_image` / `render_pdf`: HTML + Tailwind templates rendered into PNG/JPEG/WebP/SVG, animations (animated WebP/GIF/APNG) and paged PDFs — fully offline through the Takumi engine, with no browser and no AI model.
+- **Skill system**: `SKILL.md` skill packages (WorkBuddy-store compatible) discovered across builtin / user / project scopes, a one-line-per-skill manifest in the system prompt, and a `skill list / install / remove / pack` CLI with zip-slip protection and https install.
+- **Three built-in skills**: `code2media` (universal rendering engine), `poster-maker` and `invoice-maker` (scenario-optimized with platform size specs, layout conventions and quality checklists).
+- **`examples/render`**: nine runnable cases with committed previews and a real agent one-shot run.
+- Bilingual README sections for rendering, skills and batch recipes.
+
 ## 1.3.5 (2026-09-01)
 
 ### Added

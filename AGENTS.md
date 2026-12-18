@@ -30,6 +30,8 @@ Guard these properties when making changes: no new heavy dependencies, no intera
   - `shell.ts`: Shell resolution (Git Bash/PowerShell/cmd/sh), spawn-based execution with process-tree kill and UTF-8/GBK decoding.
   - `sandbox.ts`: Sandbox policy (read-only / workspace-write / danger-full-access) with bwrap / sandbox-exec backends; Windows fail-closed.
   - `batch.ts`: Batch execution over JSONL task manifests (manifest parsing + per-task orchestration).
+  - `doctor.ts`: Headless self-diagnosis for `autoclaw doctor` (config files, provider/endpoint/API key, live connection test, shell, registered tools, skills, browser status).
+  - `setup.ts`: Connection test and model-catalog helpers shared by the setup wizard and doctor; kept free of inquirer so they stay unit-testable.
   - `skills.ts`: Skill system — SKILL.md parsing (zero-dependency YAML subset), scope discovery (builtin/user/project), system-prompt manifest, install/remove/pack.
   - `zip.ts`: Minimal dependency-free ZIP reader/writer (deflate + CRC32, deterministic output, zip-slip protection) for skill packages.
   - `truncate.ts`, `retry.ts`: Tool-output truncation and API retry helpers.
@@ -78,7 +80,7 @@ AutoClaw uses a hierarchical configuration system.
 4.  **Global Config**: (`~/.autoclaw/setting.json`)
 
 **Setup:**
-Run `autoclaw setup` to configure the global JSON settings.
+Run `autoclaw setup` to configure the global JSON settings. `autoclaw doctor` reports the effective configuration headlessly (exit `0` = ready, `1` = a critical check failed) and never prompts.
 
 **Security:**
 Add `.autoclaw/` to `.gitignore` if using project-level config with secrets.
@@ -99,5 +101,6 @@ AutoClaw runs on a single Node.js event loop, and correctness of its shared stat
 ## Conventions for Changes
 - Before committing, run `npm test` and `npm run build`; both must pass.
 - New tools should follow the `ToolModule` pattern in `src/tools/interface.ts` and be registered in `src/tools/index.ts`, with unit tests and mocked external services.
+- Any tool that launches a model-supplied command must go through the shared gates in `src/tools/core.ts` — `destructiveCommandRefusal`, the sandbox policy, then `confirmCommandRun` — exactly as `execute_shell_command` and `start_background_process` do; never spawn such a command directly.
 - Keep external services mocked in tests; the suite must never require network access or API keys.
 - Documentation (README.md / README.zh-CN.md) must state what the code actually does — keep claims in sync with behavior, and mirror changes in both languages.

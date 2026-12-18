@@ -15,6 +15,7 @@ AutoClaw has not undergone a security audit. Incorrect model output, defects, mi
 | Mitigation | What it does | What it does NOT do |
 | --- | --- | --- |
 | Destructive-command gate | Refuses clearly destructive patterns (`rm -rf`, `format`, `shutdown`, ...) even with `-y` | Not a complete blocklist; novel destructive commands can pass |
+| Confirmation gate | Without `-y`, every command (`execute_shell_command` and `start_background_process` alike) needs approval on an attached terminal | Only covers command execution — file, web, email and notification tools never prompt. An unattended run has no terminal, so it needs `-y` to run commands at all, and then nothing is reviewed |
 | Sensitive-path guard | `read_file`/`write_file` refuse AutoClaw's own credential stores and `.env*` files | `execute_shell_command` can still read those paths — the gate raises the bar, it is not a hard boundary |
 | Step cap / wall-clock timeout | Bounds how long and how far a run can go | Does not judge what happens within the budget |
 | Tool-result trimming | Keeps long outputs from flooding the model context | Does not sanitize content |

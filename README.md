@@ -34,8 +34,10 @@ Unlike "screen-seeing" agents (such as OpenClaw) that rely on visual interpretat
 - 📜 **Headless Execution**: No GUI required — pure terminal efficiency. Core operation is shell + file I/O; the optional web tools run in headless Chromium.
 - 🤖 **Non-Interactive Mode**: Intelligent flag handling (`-y`, `--no-interactive`) for zero-touch automation.
 - 📂 **Universal Control**: From simple file I/O to complex system administration.
-- 🖥️ **Background Processes**: start long-lived commands (dev servers, watchers) detached and poll their output without blocking the run.
-- 🛡️ **Safety Rails**: destructive-command gate, credential-file guard, step cap, wall-clock timeout, and API retries — designed for machines nobody is watching.
+- 🐝 **Batch Mode**: Feed a JSONL manifest and each task runs in a fresh, isolated agent — with concurrency, `--resume` and incrementally persisted results for long unattended runs.
+- 📦 **Skills**: Portable `SKILL.md` capability packages (three built in) that bundle instructions, scripts and templates.
+- 🖥️ **Background Processes**: start long-lived commands (dev servers, watchers) detached and poll their output without blocking the run — gated exactly like foreground shell commands.
+- 🛡️ **Safety Rails**: confirmation gate, destructive-command gate, credential-file guard, step cap, wall-clock timeout, and API retries — designed for machines nobody is watching.
 - 🧠 **Context Aware**: Provides accurate OS, system and time context so relative dates ("today", "next Monday") are handled correctly.
 - 🌐 **Web Search**: Integrated with Tavily for real-time information retrieval.
 - 🌍 **Web Reading & Screenshots**: Extract article content and capture page screenshots (requires `npx playwright install chromium`).
@@ -107,10 +109,10 @@ Run a single command and exit.
 ```bash
 autoclaw "Check disk usage and save the report to usage.txt" --no-interactive
 ```
-The exit code reports the outcome for orchestrators: `0` completed, `1` hard failure (e.g. API error), `2` step cap reached (task unfinished).
+The exit code reports the outcome for orchestrators: `0` completed, `1` hard failure (e.g. API error), `2` unfinished (step cap or `taskTimeoutMs` wall-clock timeout reached).
 
 ### Machine-Readable Output (--json)
-Add `--json` to print one JSON event per line on stdout (run_start, tool_call, tool_result, usage, run_end); human output moves to stderr, including anything tools print themselves.
+Add `--json` to print one JSON event per line on stdout (run_start, tool_call, tool_result, usage, run_end). The human-facing progress output is suppressed, and anything tools print themselves goes to stderr, so stdout stays machine-readable.
 ```bash
 autoclaw "Deploy and report" -y -n --json
 ```
@@ -122,23 +124,23 @@ Feed a JSONL manifest of tasks; each task runs in a fresh, isolated agent (one t
 autoclaw batch tasks.jsonl -y                          # results -> tasks.results.jsonl
 autoclaw batch tasks.jsonl -o out.jsonl --fail-fast
 ```
-Manifest lines are `{"id": "...", "task": "..."}` — `id` is optional (defaults to `task-N`); blank lines and `#` comments are skipped. Optional per-task overrides: `maxSteps`, `model`, `provider`.
+Manifest lines are `{"id": "...", "task": "..."}` — `id` is optional (defaults to `task-N`); blank lines and `#` comments are skipped. Optional per-task overrides: `maxSteps`, `taskTimeoutMs`, `model`, `provider`. A line that is not valid JSON or has no `task` is kept as an errored task (`error` in its result line) rather than dropped, so the results file accounts for every task.
 
-One failing task does not stop the batch (use `--fail-fast` for that). The process exits `0` when every task completed, `1` otherwise, so cron and K8s Jobs can detect bad batches. Task output stays human-readable on stdout — the results file is the machine-readable contract, with `status`, `steps`, `message`, `error` and `usage` per task. Each result line is appended the moment its task finishes, so a crashed or killed batch keeps everything that completed. Running a headless batch without `--yes` prints a warning first: with no terminal attached, every shell command would be denied (file/web tools still work).
+One failing task does not stop the batch (use `--fail-fast` for that). The process exits `0` when every task completed, `1` otherwise, so cron and K8s Jobs can detect bad batches. Task output stays human-readable on stdout — the results file is the machine-readable contract, with `status`, `steps`, `message`, `error` and `usage` per task. Each result line is appended the moment its task finishes, so a crashed or killed batch keeps everything that completed. Running a headless batch without `--yes` prints a warning first: with no terminal attached, every shell command — foreground or background — would be denied (file/web tools still work).
 
 Long batches can stop and pick up where they left off, and can use local parallelism:
 ```bash
 autoclaw batch big.jsonl -y --resume        # skip tasks already completed in the results file
 autoclaw batch big.jsonl -y -c 4            # run up to 4 tasks in parallel
 ```
-Unattempted tasks are simply absent from the results file, so `--fail-fast` followed by `--resume` is a natural retry loop. Interrupting a batch with Ctrl+C exits with code `130` — completed results stay in the file for the next `--resume`. With `-c 2` or higher, per-task progress detail is suppressed (it goes to stderr) and stdout carries only the one-line-per-task summary, so concurrent output stays readable.
+Unattempted tasks are simply absent from the results file, so `--fail-fast` followed by `--resume` is a natural retry loop. Interrupting a batch with Ctrl+C exits with code `130` — completed results stay in the file for the next `--resume`. With `-c 2` or higher, per-task progress detail is suppressed and stdout carries only the one-line-per-task summary (anything tools print themselves still goes to stderr), so concurrent output stays readable.
 
 Because the model endpoint is plain `OPENAI_BASE_URL`, AutoClaw also slots in as the rollout harness of agentic-RL frameworks such as [Agent Lightning](https://github.com/microsoft/agent-lightning): point the env var at the training gateway and each batch task becomes a fully tooled rollout, no code changes on either side.
 
 AutoClaw also keeps its own prompt lean: optional tools (web search, email, group notifications, image generation) only register once their credentials are configured, and in long loops older tool results in the model context are replaced by short excerpts. Saved tool outputs in `~/.autoclaw/output/` are pruned after 7 days and the local run log is rotated once it exceeds 2 MB, so unattended swarms do not slowly fill the disk.
 
 ### Skills (Portable Capability Packages)
-AutoClaw runs `SKILL.md` skill packages — the same format used by the WorkBuddy skill store, so one package runs both inside AutoClaw and on other platforms. The system prompt only carries a one-line manifest per skill; when a task matches, the agent reads that skill's `SKILL.md` and follows it with the normal file and shell tools. There is no privileged runtime: skill scripts pass through the same destructive-command gate, sandbox and step caps as any command.
+AutoClaw runs `SKILL.md` skill packages — the same format used by the WorkBuddy skill store, so one package runs both inside AutoClaw and on other platforms. The system prompt only carries a one-line manifest per skill; when a task matches, the agent reads that skill's `SKILL.md` and follows it with the normal file and shell tools. There is no privileged runtime: skill scripts pass through the same confirmation, destructive-command gate, sandbox and step caps as any other command.
 
 Scopes (later shadows earlier on name collision): built-in `skills/` (ships with the npm package) → `~/.autoclaw/skills/` → `.autoclaw/skills/`.
 
@@ -178,7 +180,7 @@ autoclaw doctor   # exit 0 = ready; exit 1 = what's missing is printed
 ```
 
 ### Auto-Confirm (CI/CD)
-Automatically approve all tool executions (dangerous, use with caution or in sandboxes).
+Without `-y`, every command the agent wants to run — `execute_shell_command` and `start_background_process` alike — asks for confirmation on an interactive terminal. With no terminal attached (cron, CI, pipes) the command is denied instead of hanging on a prompt nobody can answer. `-y` approves them all up front (dangerous, use with caution or in sandboxes):
 ```bash
 autoclaw "Refactor src/index.ts to use ES modules" -y
 ```
@@ -187,7 +189,7 @@ autoclaw "Refactor src/index.ts to use ES modules" -y
 - `-m, --model <model>`: Specify the LLM model (default: `gpt-5.6`).
 - `-P, --provider <name>`: Use a provider preset (see [Providers](#providers)).
 - `-n, --no-interactive`: Exit after processing the initial query (Headless mode).
-- `-y, --yes`: Auto-confirm all tool executions (e.g., shell commands).
+- `-y, --yes`: Auto-confirm command execution (shell commands and background starts); other tools never prompt.
 - `--allow-dangerous`: Let `-y` run clearly destructive commands (rm -rf, format, shutdown, ...) that the built-in safety gate would block.
 - `--json`: Emit NDJSON events on stdout (for orchestrators; use with `-n`).
 
@@ -200,7 +202,7 @@ Command execution can be confined with `config.sandbox` / `AUTOCLOW_SANDBOX` (vo
 - `workspace-write`: commands can write only inside the current working directory and `/tmp`.
 - `read-only`: commands cannot write anywhere.
 
-Backends: bubblewrap on Linux (`apt install bubblewrap`), `sandbox-exec` on macOS. **Windows has no backend yet** — non-default modes fail closed (commands are refused with a clear error) instead of pretending to confine; run with `danger-full-access` there for now. Reads and network are not confined by this vocabulary.
+The policy applies to both `execute_shell_command` and `start_background_process`. Backends: bubblewrap on Linux (`apt install bubblewrap`), `sandbox-exec` on macOS. **Windows has no backend yet** — non-default modes fail closed (commands are refused with a clear error) instead of pretending to confine; run with `danger-full-access` there for now. Reads and network are not confined by this vocabulary.
 
 ### Providers
 AutoClaw works with any OpenAI-compatible endpoint. Built-in presets fill in the base URL and a default model for you:
@@ -215,7 +217,7 @@ AutoClaw uses a hierarchical configuration system.
 
 **Priority Order (Highest to Lowest):**
 1.  **CLI Arguments**: (e.g., `-m gpt-5.6`)
-2.  **Environment Variables**: (`OPENAI_API_KEY`, `.env` file)
+2.  **Environment Variables**: (`OPENAI_API_KEY`, `AUTOCLOW_*`, …; a `.env` file is read only from `~/.autoclaw/.env` — a `.env` in the project directory is deliberately not loaded)
 3.  **Project Config**: (`./.autoclaw/setting.json` in current directory)
 4.  **Global Config**: (`~/.autoclaw/setting.json`)
 
@@ -224,6 +226,8 @@ AutoClaw uses a hierarchical configuration system.
 - `apiKey`: Your OpenAI API Key.
 - `baseUrl`: Custom Base URL (e.g., for DeepSeek or LocalLLM).
 - `model`: Default model to use.
+- `imageApiKey`, `imageBaseUrl`, `imageModel`: separate image-generation service; the key and base URL fall back to the main ones, the default model is `dall-e-3`. Request defaults: `imageSize` (`1024x1024`), `imageQuality` (`standard`), `imageStyle` (`vivid`), `imageN` (`1`).
+- `includeUsage`: set `true` to request token usage from the API (opt-in; same as `AUTOCLOW_INCLUDE_USAGE`).
 - `maxSteps`: Max LLM turns per task before the agent stops (default: `25`).
 - `shellTimeout`: Shell command timeout in milliseconds (default: `120000`).
 - `taskTimeoutMs`: Whole-task wall-clock timeout in milliseconds (off by default; aborts in-flight API calls and stops with `timeout` status).
@@ -232,7 +236,7 @@ AutoClaw uses a hierarchical configuration system.
 - `shell`: Force a shell for `execute_shell_command` (`bash`, `powershell`, `cmd`, `sh`; default: auto-detect — Git Bash > PowerShell > cmd on Windows).
 - `tavilyApiKey`: API Key for Tavily Web Search.
 - `smtpHost`, `smtpPort`, `smtpUser`, `smtpPass`, `smtpFrom`: SMTP Email settings.
-- `feishuWebhook`, `dingtalkWebhook`, `wecomWebhook`: Notification webhooks.
+- `feishuWebhook` / `feishuKeyword`, `dingtalkWebhook` / `dingtalkKeyword`, `wecomWebhook` / `wecomKeyword`: notification webhooks and their security keywords.
 
 ### Project-Level Config Example
 Create a file at `.autoclaw/setting.json`:
@@ -304,7 +308,7 @@ autoclaw batch render-jobs.jsonl -y -c 4
 
 Tool choice: use `render_image` / `render_pdf` when exact text, layout and branding matter (cards, banners, badges, documents); use `generate_image` for artistic or photographic imagery. Emoji in templates are fetched from the Twemoji CDN by default, so fully offline environments should keep templates text-only.
 
-Runnable examples with committed previews: [examples/render](examples/render/README.md) (OG cards, social posters, KPI cards, weekly-report PDFs, SVG badges, certificates, animations, multi-page invoices — plus a real agent one-shot run under `agent-run/`). The same capability ships as a portable [WorkBuddy skill](skills/code2media/SKILL.md) (`code2media-skill-1.2.1.zip`) that renders HTML → image/SVG/PDF/animation via a standalone Node script on any machine with Node >= 20.19.
+Runnable examples with committed previews: [examples/render](examples/render/README.md) (OG cards, social posters, KPI cards, weekly-report PDFs, SVG badges, certificates, animations, multi-page invoices — plus a real agent one-shot run under `agent-run/`). The same capability ships as a portable [WorkBuddy skill](skills/code2media/SKILL.md) (`code2media-skill-1.3.0.zip`) that renders HTML → image/SVG/PDF/animation via a standalone Node script on any machine with Node >= 20.19.
 
 ## Docker Support
 
@@ -314,7 +318,7 @@ The repository ships a multi-stage `Dockerfile` (node:22-alpine, browser downloa
 docker build -t autoclaw .
 docker run --rm -v "$PWD":/workspace -w /workspace -e OPENAI_API_KEY=sk-... autoclaw "Check disk usage and save a report" -y -n
 ```
-Note: browser-based tools (`read_website` / `take_screenshot`) are not functional in the default image since browsers are not bundled — they return a friendly install hint instead.
+Note: browser-based tools (`read_website` / `take_screenshot`) are not functional in the default image since browsers are not bundled — they return a friendly install hint instead. The built-in skills are not copied into the image either (they ship with the npm package); to use them in a container, mount the repository's `skills/` directory at `/app/skills` (add `-v "$PWD/skills":/app/skills:ro` to the command above).
 
 ### Chinese Font Issues in Screenshots and Rendered Output
 When running AutoClaw inside a Docker container (especially Alpine or Debian Slim), screenshots of Chinese websites may display text as square boxes ("tofu") due to missing fonts. Emojis (e.g., 🔥) may also appear as squares. The same affects `render_image` / `render_pdf` output containing CJK text.

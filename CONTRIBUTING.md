@@ -22,7 +22,8 @@ Thank you for your interest in contributing to AutoClaw! We welcome contribution
 ## Development Guidelines
 
 - **Code Style**: We use TypeScript. Please follow the existing code style (formatting, variable naming).
-- **Testing**: Before submitting a PR, please run `npm test` (Vitest) and `npm run build` to make sure the test suite passes and the code compiles.
+- **Testing**: Before submitting a PR, please run `npm test` (Vitest) and `npm run build` to make sure the test suite passes and the code compiles. Keep external services (APIs, SMTP, browsers) mocked — the suite must pass without network access or API keys.
+- **Documentation**: `README.md` and `README.zh-CN.md` must describe what the code actually does. When behavior changes, update both (they mirror each other) and add an entry under `Unreleased` in `CHANGELOG.md`.
 - **Commit Messages**: Write clear, descriptive commit messages. Conventional Commits style (e.g., `feat: add new tool`, `fix: correct typo in README`) is appreciated but not enforced.
 
 ## Submitting a Pull Request

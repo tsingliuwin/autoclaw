@@ -2,14 +2,17 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import chalk from 'chalk';
 import { ToolModule } from './interface.js';
 import { killProcessTree, shellInvocation, spawnEnv } from '../shell.js';
 import { resolveSandboxMode, sandboxBackend, sandboxedInvocation } from '../sandbox.js';
-import { matchDangerousPattern } from './core.js';
+import { confirmCommandRun, destructiveCommandRefusal } from './core.js';
 
 // Long-lived processes for unattended work: start a server or a long build
 // without blocking the agent's turn, poll its output, stop it when done.
 // Handles live in the current AutoClaw process; log files persist on disk.
+// A start passes the same destructive-command, sandbox and confirmation
+// gates as execute_shell_command.
 
 interface BgProcess {
   id: string;
@@ -52,7 +55,7 @@ export const StartBackgroundProcessTool: ToolModule = {
     type: "function",
     function: {
       name: "start_background_process",
-      description: "Start a long-lived command in the background without blocking: dev servers, watchers, long builds. Output is written to a log file you can read later.",
+      description: "Start a long-lived command in the background without blocking: dev servers, watchers, long builds. Output is written to a log file you can read later. Passes the same confirmation, destructive-command gate and sandbox policy as execute_shell_command.",
       parameters: {
         type: "object",
         properties: {
@@ -67,11 +70,14 @@ export const StartBackgroundProcessTool: ToolModule = {
     const command = String(args.command ?? '').trim();
     if (!command) return 'Error: "command" is required.';
 
-    // Same safety gate as the foreground shell tool.
-    const gateLabel = matchDangerousPattern(command);
-    if (gateLabel) {
-      return `Error: command blocked by AutoClaw safety policy (matched: ${gateLabel}). It was NOT started. If this task genuinely requires it, restart AutoClaw with --allow-dangerous.`;
-    }
+    console.log(chalk.yellow(`\nAI wants to start in the background: `) + chalk.bold(command));
+    console.log(chalk.dim(`Reason: ${args.rationale}`));
+
+    // Same gates as the foreground shell tool, in the same order. A
+    // background start is a shell execution: without --yes an unattended
+    // run must deny it too, or it becomes a way around the confirmation.
+    const refusal = destructiveCommandRefusal(command, config, 'started');
+    if (refusal) return refusal;
 
     // Same sandbox policy as the foreground shell tool.
     const sandboxMode = resolveSandboxMode(config);
@@ -87,6 +93,9 @@ export const StartBackgroundProcessTool: ToolModule = {
       }
       target = inv;
     }
+
+    const denied = await confirmCommandRun(config, 'background process');
+    if (denied) return denied;
 
     for (const [id, h] of handles) {
       if (h.exited && Date.now() - h.startedAt > 3600_000) handles.delete(id);

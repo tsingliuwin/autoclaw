@@ -34,6 +34,18 @@ export function matchDangerousPattern(command: string): string | null {
   return hit ? hit.label : null;
 }
 
+// Destructive-command gate shared by every tool that launches a command, so
+// foreground shell and background starts cannot drift apart: a matched
+// command is refused even with --yes unless --allow-dangerous is set.
+// Returns the refusal for the model, or null when the command may run.
+export function destructiveCommandRefusal(command: string, config: any, notDone: 'executed' | 'started'): string | null {
+  if (config?.allowDangerous) return null;
+  const label = matchDangerousPattern(command);
+  if (!label) return null;
+  console.log(chalk.red(`\n[blocked] ${label}`));
+  return `Error: command blocked by AutoClaw safety policy (matched: ${label}). It was NOT ${notDone}. If this task genuinely requires it, the user must restart AutoClaw with --allow-dangerous; otherwise find a safer way to achieve the same goal.`;
+}
+
 // An unattended agent reads web pages and repos; a prompt injection must not
 // end up reading AutoClaw's own credential stores (or classic .env files)
 // and exfiltrating them. Blocked for read_file/write_file unless
@@ -51,6 +63,29 @@ export function isSensitivePath(p: string): boolean {
 
 function sensitivePathBlock(p: string, verb: 'read' | 'write'): string {
   return `Error: ${p} is blocked by AutoClaw safety policy (credential/secret store). It was NOT ${verb === 'read' ? 'read' : 'written'}. If this task genuinely requires it, restart AutoClaw with --allow-dangerous.`;
+}
+
+// Confirmation gate, shared for the same reason: --yes approves everything;
+// otherwise a human on an attached terminal is asked, and an unattended run
+// is denied rather than left hanging on a prompt nobody can answer. Returns
+// null when the command may run, else the message for the model.
+export async function confirmCommandRun(config: any, subject: 'shell command' | 'background process'): Promise<string | null> {
+  if (config?.autoConfirm) {
+    console.log(chalk.gray('(Auto-confirming command execution due to --yes flag)'));
+    return null;
+  }
+  if (!process.stdin.isTTY) {
+    return `Denied: this ${subject} requires user confirmation, but no interactive terminal is attached. Re-run with --yes (or -y) to allow unattended execution.`;
+  }
+  const { confirm } = await inquirer.prompt([
+    {
+      type: 'confirm',
+      name: 'confirm',
+      message: 'Do you want to run this command?',
+      default: false
+    }
+  ]);
+  return confirm ? null : 'User denied command execution.';
 }
 
 export const ShellTool: ToolModule = {
@@ -75,13 +110,8 @@ export const ShellTool: ToolModule = {
     console.log(chalk.dim(`Reason: ${args.rationale}`));
 
     // Safety gate runs first: blocked commands are refused even with --yes.
-    if (!config?.allowDangerous) {
-      const label = matchDangerousPattern(args.command);
-      if (label) {
-        console.log(chalk.red(`\n[blocked] ${label}`));
-        return `Error: command blocked by AutoClaw safety policy (matched: ${label}). It was NOT executed. If this task genuinely requires it, the user must restart AutoClaw with --allow-dangerous; otherwise find a safer way to achieve the same goal.`;
-      }
-    }
+    const refusal = destructiveCommandRefusal(args.command, config, 'executed');
+    if (refusal) return refusal;
 
     const timeoutMs = Number(config?.shellTimeout || process.env.AUTOCLOW_SHELL_TIMEOUT || DEFAULT_SHELL_TIMEOUT_MS);
 
@@ -101,26 +131,8 @@ export const ShellTool: ToolModule = {
       sandboxed = inv;
     }
 
-    // Check for auto-confirm flag
-    if (!config?.autoConfirm) {
-      if (!process.stdin.isTTY) {
-        // No human can answer the confirmation prompt in this environment;
-        // denying beats hanging on a dead prompt or auto-running unasked.
-        return "Denied: this shell command requires user confirmation, but no interactive terminal is attached. Re-run with --yes (or -y) to allow unattended execution.";
-      }
-      const { confirm } = await inquirer.prompt([
-        {
-          type: 'confirm',
-          name: 'confirm',
-          message: 'Do you want to run this command?',
-          default: false
-        }
-      ]);
-
-      if (!confirm) return "User denied command execution.";
-    } else {
-      console.log(chalk.gray("(Auto-confirming command execution due to --yes flag)"));
-    }
+    const denied = await confirmCommandRun(config, 'shell command');
+    if (denied) return denied;
 
     try {
       const r = await execShellCommand(args.command, { timeoutMs, maxBuffer: SHELL_MAX_BUFFER, sandboxed });

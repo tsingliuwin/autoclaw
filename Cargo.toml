@@ -9,19 +9,31 @@ repository = "https://github.com/tsingliuwin/autoclaw"
 default-run = "autoclaw"
 
 [dependencies]
-anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time", "signal", "sync", "fs"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "multipart", "charset", "http2", "rustls-tls"] }
+regex = "1"
+encoding_rs = "0.8"
+fastrand = "2"
+owo-colors = "4"
+# The bundled time zone database costs about 270 KB and is what makes the
+# local time correct on Windows and in images without tzdata.
+jiff = "0.2"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+inquire = "0.7"
 takumi = { version = "2", features = ["from-html", "svg-backend"], optional = true }
 takumi-pdf = { version = "0.22", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }
+tokio = { version = "1", features = ["test-util"] }
 
 [features]
 default = ["render"]

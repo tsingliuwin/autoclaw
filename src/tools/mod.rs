@@ -1,0 +1,185 @@
+//! Tool registry. Every tool is a `ToolSpec`: a JSON schema the model sees,
+//! an optional availability rule, and a handler that returns the text handed
+//! back to the model.
+
+pub mod core;
+
+use std::future::Future;
+use std::pin::Pin;
+
+use serde_json::Value;
+
+use crate::config::AppConfig;
+
+pub type HandlerFuture = Pin<Box<dyn Future<Output = String> + Send>>;
+pub type Handler = fn(Value, ToolEnv) -> HandlerFuture;
+
+pub struct ToolSpec {
+    /// Display name, e.g. "Shell Execution" (the doctor command lists it).
+    #[allow(dead_code)] // read once `autoclaw doctor` lands
+    pub module_name: &'static str,
+    pub function_name: &'static str,
+    /// The OpenAI tool definition, in registration order.
+    pub definition: fn() -> Value,
+    /// When present, the tool is only registered (and only advertised in the
+    /// system prompt) if this returns true for the resolved config — every
+    /// turn pays for every tool definition, so unconfigured capabilities
+    /// should not ride along.
+    pub is_available: Option<fn(&AppConfig) -> bool>,
+    pub handler: Handler,
+}
+
+/// What a handler may use: the merged config and shared clients.
+#[derive(Clone)]
+pub struct ToolEnv {
+    pub config: AppConfig,
+    /// Shared HTTP client for the tools that talk to the network.
+    #[allow(dead_code)] // first used by the web and notification tools
+    pub http: reqwest::Client,
+    /// Test seam: `None` asks the real stdin whether it is a terminal.
+    pub stdin_is_tty: Option<bool>,
+    /// Test seam: the answer the confirmation prompt would get.
+    pub confirm_answer: Option<bool>,
+}
+
+impl ToolEnv {
+    pub fn new(config: AppConfig) -> ToolEnv {
+        ToolEnv {
+            config,
+            http: reqwest::Client::new(),
+            stdin_is_tty: None,
+            confirm_answer: None,
+        }
+    }
+
+    /// Tools print progress through here: on stderr when stdout carries
+    /// machine-readable events or belongs to the batch summary.
+    pub fn log(&self, line: impl AsRef<str>) {
+        let quiet = self.config.truthy("jsonMode") || self.config.truthy("quietProgress");
+        let line = line.as_ref();
+        if quiet {
+            eprintln!("{line}");
+        } else {
+            println!("{line}");
+        }
+    }
+
+    pub fn stdin_is_terminal(&self) -> bool {
+        self.stdin_is_tty
+            .unwrap_or_else(|| std::io::stdin().is_terminal())
+    }
+}
+
+use std::io::IsTerminal as _;
+
+/// The registry, in the order tools are sent to the model.
+pub static REGISTRY: &[&ToolSpec] = &[
+    &core::SHELL_TOOL,
+    &core::READ_FILE_TOOL,
+    &core::WRITE_FILE_TOOL,
+    &core::DATETIME_TOOL,
+];
+
+pub fn tool_definitions(config: &AppConfig) -> Vec<Value> {
+    REGISTRY
+        .iter()
+        .filter(|tool| tool.is_available.is_none_or(|available| available(config)))
+        .map(|tool| (tool.definition)())
+        .collect()
+}
+
+#[allow(dead_code)] // first used by tools with an availability rule
+pub fn unavailable_tools(config: &AppConfig) -> Vec<&'static str> {
+    REGISTRY
+        .iter()
+        .filter(|tool| {
+            tool.is_available
+                .is_some_and(|available| !available(config))
+        })
+        .map(|tool| tool.function_name)
+        .collect()
+}
+
+/// The capability list of the system prompt, in reading order rather than
+/// registry order. Each line belongs to a tool; a line only appears when its
+/// tool is both registered and available, so the prompt never advertises a
+/// tool the model cannot call.
+const CAPABILITY_LINES: &[(&str, &str)] = &[
+    ("execute_shell_command", "- Shell: execute_shell_command — run scripts, install packages, manage processes, interact with the OS"),
+    ("read_file", "- Files: read_file / write_file — inspect logs, generate configs, produce reports"),
+    ("web_search", "- Web: web_search — real-time information lookup"),
+    ("read_website", "- Web: read_website — extract article content from a URL"),
+    ("take_screenshot", "- Web: take_screenshot — capture page visuals"),
+    ("start_background_process", "- Processes: start_background_process / check_background_process / stop_background_process — run long-lived commands (servers, watchers) in the background and poll their output"),
+    ("send_email", "- Communication: send_email — SMTP email delivery"),
+    ("send_notification", "- Communication: send_notification — push to Feishu/DingTalk/WeCom"),
+    ("generate_image", "- Creation: generate_image — AI image generation (DALL-E compatible)"),
+    ("optimize_prompt", "- Creation: optimize_prompt — refine raw prompts for creative/complex tasks (recommended before creative work)"),
+    ("get_current_datetime", "- Utility: get_current_datetime — accurate system time for temporal reasoning"),
+];
+
+pub fn capability_lines(config: &AppConfig) -> Vec<&'static str> {
+    let definitions = tool_definitions(config);
+    let registered: Vec<&str> = definitions
+        .iter()
+        .filter_map(|definition| definition.pointer("/function/name").and_then(Value::as_str))
+        .collect();
+    CAPABILITY_LINES
+        .iter()
+        .filter(|(tool, _)| registered.contains(tool))
+        .map(|(_, line)| *line)
+        .collect()
+}
+
+pub async fn execute_tool(name: &str, args: Value, env: ToolEnv) -> String {
+    match REGISTRY.iter().find(|tool| tool.function_name == name) {
+        Some(tool) => (tool.handler)(args, env).await,
+        None => format!("Error: Tool {name} not found."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn exposes_the_core_tool_definitions() {
+        let definitions = tool_definitions(&AppConfig::default());
+        let names: Vec<&str> = definitions
+            .iter()
+            .filter_map(|d| d.pointer("/function/name").and_then(Value::as_str))
+            .collect();
+        for expected in [
+            "execute_shell_command",
+            "read_file",
+            "write_file",
+            "get_current_datetime",
+        ] {
+            assert!(names.contains(&expected), "{expected}");
+        }
+    }
+
+    #[tokio::test]
+    async fn returns_an_explicit_error_for_unknown_tools() {
+        let result = execute_tool(
+            "nonexistent_tool",
+            json!({}),
+            ToolEnv::new(AppConfig::default()),
+        )
+        .await;
+        assert_eq!(result, "Error: Tool nonexistent_tool not found.");
+    }
+
+    #[test]
+    fn every_definition_is_a_function_tool_with_a_unique_name() {
+        let mut names = std::collections::HashSet::new();
+        for tool in REGISTRY {
+            let definition = (tool.definition)();
+            assert_eq!(definition["type"], "function", "{}", tool.function_name);
+            assert_eq!(definition["function"]["name"], tool.function_name);
+            assert!(names.insert(tool.function_name), "duplicate tool name");
+            assert!(definition["function"]["description"].is_string());
+        }
+    }
+}

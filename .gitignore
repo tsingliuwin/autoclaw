@@ -6,3 +6,7 @@ dist
 coverage
 test-invoice.*
 test-poster.*
+
+# Rust build output and local tooling
+/target
+.zcode/

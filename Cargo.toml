@@ -1,0 +1,36 @@
+[package]
+name = "autoclaw"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.85"
+description = "An extremely lightweight AI agent that runs large batches of tasks with minimal resources"
+license = "MIT"
+repository = "https://github.com/tsingliuwin/autoclaw"
+default-run = "autoclaw"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time", "signal", "sync", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "multipart", "charset", "http2", "rustls-tls"] }
+takumi = { version = "2", features = ["from-html", "svg-backend"], optional = true }
+takumi-pdf = { version = "0.22", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[features]
+default = ["render"]
+# `render` pulls in the Takumi rendering engine (HTML -> image / SVG /
+# animation / PDF). Builds without it stay minimal for the smallest images.
+render = ["dep:takumi", "dep:takumi-pdf"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

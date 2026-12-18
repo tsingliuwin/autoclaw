@@ -6,10 +6,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use crate::config::{home_dir, AppConfig};
-use crate::sandbox::{
-    current_platform, resolve_sandbox_mode, sandbox_backend, sandboxed_invocation, SandboxMode,
-    Sandboxed,
-};
+use crate::sandbox;
 use crate::shell::{exec_shell_command, ShellExecOptions};
 use crate::tools::{ToolEnv, ToolSpec};
 
@@ -219,37 +216,15 @@ pub async fn ask_confirmation(env: &ToolEnv) -> bool {
     .unwrap_or(false)
 }
 
-/// Resolves the sandbox policy for a command: `Ok(None)` under
-/// danger-full-access, `Ok(Some(invocation))` when a sandboxed launch is
-/// possible, `Err(message)` when the policy cannot be enforced.
-pub fn sandboxed_launch(
-    env: &ToolEnv,
-    command: &str,
-) -> Result<Option<crate::shell::Invocation>, String> {
-    let mode = resolve_sandbox_mode(&env.config);
-    if mode == SandboxMode::DangerFullAccess {
-        return Ok(None);
-    }
-    let backend = sandbox_backend(current_platform());
-    if !backend.available {
-        return Err(format!(
-            "Error: sandbox mode \"{}\" is configured but no sandbox backend is available: {}",
-            mode.as_str(),
-            backend.detail
-        ));
-    }
+/// Resolves the sandbox policy for a command: `Ok(None)` leaves it to the
+/// plain shell path, `Ok(Some(launch))` describes a launch under the
+/// sandbox or with resource limits, `Err(message)` when the policy cannot
+/// be enforced.
+pub fn sandboxed_launch(env: &ToolEnv, command: &str) -> Result<Option<sandbox::Launch>, String> {
     let workspace = std::env::current_dir()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| ".".to_string());
-    match sandboxed_invocation(command, mode, &workspace, current_platform()) {
-        Sandboxed::Invocation(invocation) => Ok(Some(invocation)),
-        Sandboxed::Blocked { detail } => Err(format!(
-            "Error: sandbox mode \"{}\" cannot wrap this command: {detail}",
-            mode.as_str()
-        )),
-    }
+        .map_err(|err| format!("Error: cannot determine the working directory: {err}"))?;
+    sandbox::plan(&env.config, command, &workspace).map(Some)
 }
-
 fn arg_str<'a>(args: &'a Value, key: &str) -> &'a str {
     args.get(key).and_then(Value::as_str).unwrap_or("")
 }
@@ -312,8 +287,8 @@ async fn shell_handler(args: Value, env: ToolEnv) -> String {
     {
         return refusal;
     }
-    let invocation = match sandboxed_launch(&env, command) {
-        Ok(invocation) => invocation,
+    let launch = match sandboxed_launch(&env, command) {
+        Ok(launch) => launch,
         Err(message) => return message,
     };
     match confirm_command_run(&env, "shell command") {
@@ -333,7 +308,8 @@ async fn shell_handler(args: Value, env: ToolEnv) -> String {
         ShellExecOptions {
             timeout_ms,
             max_buffer: SHELL_MAX_BUFFER,
-            invocation,
+            launch,
+            cwd: None,
         },
     )
     .await;
@@ -785,21 +761,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refuses_sandbox_modes_without_a_backend() {
+    async fn refuses_a_network_blacklist_on_windows() {
+        // The Windows sandbox cannot restrict network access, so the
+        // request fails closed instead of being silently dropped.
         if !cfg!(windows) {
             return;
         }
         let mut config = AppConfig::default();
         config.set("autoConfirm", true);
         config.set("sandbox", "workspace-write");
+        config.set("sandboxNet", false);
         let result = execute(
             SHELL_TOOL.function_name,
-            json!({ "command": "node -e \"console.log(1)\"", "rationale": "test" }),
+            json!({ "command": "echo 1", "rationale": "test" }),
             config,
         )
         .await;
         assert!(
-            result.contains("no sandbox backend is available"),
+            result.contains("cannot restrict network access"),
             "{result}"
         );
     }

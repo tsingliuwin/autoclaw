@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use crate::config::AppConfig;
 use crate::llm::{ChatRequest, LlmClient, LlmError, Message, StreamEvent, TurnObserver, Usage};
 use crate::output::{append_run_log, save_output, truncate_tool_output, TOOL_RESULT_TRIM_MARKER};
-use crate::shell::{build_shell_info, resolve_shell_type, ShellType};
+use crate::shell::{build_shell_info, effective_shell_type, ShellType};
 use crate::tools::{capability_lines, execute_tool, tool_definitions, HandlerFuture, ToolEnv};
 use crate::ui::{self, Spinner};
 
@@ -654,7 +654,9 @@ impl TurnObserver for TurnDisplay<'_> {
 
 /// The system prompt: identity, environment facts, capabilities, rules.
 pub fn build_system_prompt(config: &AppConfig, skills_manifest: Option<&str>) -> String {
-    let shell_type = resolve_shell_type(config);
+    // The shell commands really run in: under the Windows sandbox that is
+    // PowerShell, even when the unrestricted shell would be Git Bash.
+    let shell_type = effective_shell_type(config);
     let capabilities = capability_lines(config).join("\n");
     let now = jiff::Zoned::now();
     let system_info = format!(

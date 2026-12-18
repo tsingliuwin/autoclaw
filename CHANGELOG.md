@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed — Rust rewrite in progress (2.0, branch `rust-rewrite`)
+- The core runtime is being re-implemented in Rust: configuration, provider presets, the streaming client, the task loop, the shell layer and the base tools. It follows the behavior of 1.3.8; the differences will be listed here when 2.0 is released.
+- Native sandboxes on all three platforms. Linux uses Landlock, seccomp and resource limits (bubblewrap only on kernels without Landlock); Windows, which had no sandbox before, uses a low-integrity token and a Job Object; macOS keeps `sandbox-exec`. The macOS backend has not yet been run on a Mac.
+- New settings: `sandboxNet`, `maxMemoryMb`, `maxCpuSeconds`, `maxProcesses`.
+- Known limits of the new sandbox: Windows cannot restrict network access, so `sandboxNet: false` is refused there, and its sandboxed commands run in PowerShell or cmd because Git Bash cannot run inside it; on Linux `maxProcesses` counts everything the user runs and is refused for root.
+
 ### Added
 - poster-maker skill v1.2.1: the render-series script forwards font flags, plus a font selection guide.
 

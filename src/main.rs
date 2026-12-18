@@ -101,6 +101,12 @@ async fn main() {
     // AutoClaw's own `.env` is the only one it reads; real environment
     // variables keep precedence.
     config::load_env_file();
+    // On Windows the sandbox launches commands by re-running this
+    // executable as a helper; that run ends here.
+    #[cfg(windows)]
+    if let Some(code) = sandbox::windows::run_helper_if_invoked() {
+        std::process::exit(code);
+    }
     let cli = Cli::parse();
     let code = tokio::select! {
         code = dispatch(cli) => code,

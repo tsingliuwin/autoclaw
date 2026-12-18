@@ -6,13 +6,16 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+#[cfg(windows)]
+use std::process::Command;
+use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::config::AppConfig;
+use crate::sandbox::Launch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellType {
@@ -33,6 +36,7 @@ impl ShellType {
     }
 }
 
+#[cfg(windows)]
 const GIT_BASH_CANDIDATES: &[&str] = &[
     "C:\\Program Files\\Git\\bin\\bash.exe",
     "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
@@ -173,7 +177,27 @@ pub struct Invocation {
 }
 
 pub fn shell_invocation(command: &str) -> Invocation {
-    match resolve_shell_type(&AppConfig::default()) {
+    shell_invocation_for(command, resolve_shell_type(&AppConfig::default()))
+}
+
+/// The shell commands actually run in. On Windows the sandbox cannot host
+/// Git Bash, so a sandboxed run uses PowerShell there instead; the system
+/// prompt must describe that shell.
+pub fn effective_shell_type(config: &AppConfig) -> ShellType {
+    let resolved = resolve_shell_type(config);
+    if cfg!(windows)
+        && resolved == ShellType::Bash
+        && crate::sandbox::resolve_sandbox_mode(config)
+            != crate::sandbox::SandboxMode::DangerFullAccess
+    {
+        return ShellType::PowerShell;
+    }
+    resolved
+}
+
+/// How one command is launched in a given shell.
+pub fn shell_invocation_for(command: &str, shell: ShellType) -> Invocation {
+    match shell {
         ShellType::Bash => Invocation {
             // --noprofile/--norc: profile loading costs ~450ms per command;
             // PATH is handled by apply_spawn_env() instead.
@@ -242,8 +266,10 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub struct ShellExecOptions {
     pub timeout_ms: u64,
     pub max_buffer: usize,
-    /// Replaces the plain shell invocation, e.g. with a sandboxed wrapper.
-    pub invocation: Option<Invocation>,
+    /// The sandbox plan for this command; `None` runs it unrestricted.
+    pub launch: Option<Launch>,
+    /// Working directory of the command; `None` inherits AutoClaw's.
+    pub cwd: Option<PathBuf>,
 }
 
 impl Default for ShellExecOptions {
@@ -251,7 +277,8 @@ impl Default for ShellExecOptions {
         ShellExecOptions {
             timeout_ms: 120_000,
             max_buffer: 10 * 1024 * 1024,
-            invocation: None,
+            launch: None,
+            cwd: None,
         }
     }
 }
@@ -278,14 +305,40 @@ struct Capture {
 /// or buffer overflow.
 pub async fn exec_shell_command(command: &str, opts: ShellExecOptions) -> ShellExecResult {
     let shell_type = resolve_shell_type(&AppConfig::default());
-    let invocation = opts
-        .invocation
-        .clone()
-        .unwrap_or_else(|| shell_invocation(command));
+    // The launch plan decides what runs and what is applied before it starts.
+    let (invocation, hook, extra_env, helper) = match opts.launch {
+        Some(Launch::Hooked {
+            invocation,
+            hook,
+            env,
+        }) => (invocation, Some(hook), env, false),
+        Some(Launch::Helper(invocation)) => (invocation, None, Vec::new(), true),
+        Some(Launch::Plain) | None => (shell_invocation(command), None, Vec::new(), false),
+    };
 
     let mut cmd = tokio::process::Command::new(&invocation.program);
     cmd.args(&invocation.args);
-    apply_spawn_env(&mut cmd);
+    cmd.envs(extra_env);
+    if !helper {
+        // Git's Unix tools are MSYS programs and cannot run inside the
+        // Windows sandbox; leaving them off the PATH gives the model a
+        // clear "command not found" instead of a failed program.
+        apply_spawn_env(&mut cmd);
+    }
+    if let Some(cwd) = &opts.cwd {
+        cmd.current_dir(cwd);
+    }
+    #[cfg(unix)]
+    if let Some(hook) = hook {
+        // Safety: the hook only makes syscalls, so it is safe to run in
+        // the forked child of this multi-threaded process.
+        unsafe {
+            use std::os::unix::process::CommandExt as _;
+            cmd.as_std_mut().pre_exec(move || hook());
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = hook;
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

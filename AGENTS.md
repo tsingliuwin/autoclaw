@@ -2,6 +2,20 @@
 
 Guidance for AI coding agents (and humans) working in this repository.
 
+## Rust rewrite (branch `rust-rewrite`)
+
+AutoClaw 2.0 is being rewritten in Rust on the `rust-rewrite` branch. Until the rewrite is finished and merged, the TypeScript sources and the sections below describe the released 1.x program.
+
+- The Rust program lives next to the old one: `Cargo.toml` plus `src/*.rs` (`agent.rs`, `config.rs`, `llm.rs`, `output.rs`, `providers.rs`, `retry.rs`, `shell.rs`, `ui.rs`, `tools/`). Each file's header comment says what it owns.
+- Before committing on this branch, run `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`. `cargo test --no-default-features` is the build without the rendering engine.
+- The sandbox is `src/sandbox/` with one backend per platform, each measured by running real confined commands:
+  - Linux (`linux.rs`): Landlock for the filesystem, a hand-written seccomp filter for the network and dangerous syscalls, resource limits; kernels without Landlock fall back to bubblewrap.
+  - Windows (`windows.rs`): AutoClaw re-runs its own executable with `--autoclaw-sandbox` as a helper, which starts the command with a low-integrity token inside a Job Object. The token cannot restrict network access, so `sandboxNet: false` is refused. MSYS programs such as Git Bash do not run at low integrity, so sandboxed commands run in PowerShell or cmd. `workspace-write` labels the workspace and `~/.autoclaw/tmp` as Low integrity.
+  - macOS (`macos.rs`): `sandbox-exec` plus resource limits. This backend has only been type-checked; no macOS machine has run it yet.
+- `maxProcesses` on Linux is a limit on everything the user runs: the kernel is asked what it already charges the user and the allowance is added on top. It is refused for root, whom the kernel does not limit.
+- Tests: the Linux sandbox tests run this test binary's own tests as the confined workload (`sandbox::workload`); the Windows tests start the real executable's helper (`tests/sandbox_windows.rs`).
+- Settings added by the rewrite: `sandboxNet` (default `true`), `maxMemoryMb`, `maxCpuSeconds`, `maxProcesses` (`0` or missing means unlimited).
+
 ## Project Overview
 **AutoClaw** is a hyper-lightweight AI agent designed for **massive scale automation** in **headless/containerized environments**.
 It serves as the ideal "runtime" for executing LLM-driven tasks within Docker containers, allowing users to orchestrate thousands of agents simultaneously for complex parallel workflows.

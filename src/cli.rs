@@ -8,6 +8,9 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+#[cfg(feature = "render")]
+use clap::Args;
+
 use crate::config::CliOptions;
 
 #[derive(Parser, Debug)]
@@ -74,6 +77,114 @@ pub enum Command {
         #[command(subcommand)]
         action: SkillAction,
     },
+    /// Render an HTML fragment file to an image, SVG, animation or PDF (the skills' render script, built in)
+    #[cfg(feature = "render")]
+    Render {
+        #[command(flatten)]
+        args: RenderArgs,
+    },
+    /// Render a series of pages from one template and a JSON data file (the poster-maker skill's script, built in)
+    #[cfg(feature = "render")]
+    RenderSeries {
+        #[command(flatten)]
+        args: RenderSeriesArgs,
+    },
+}
+
+/// The arguments of `autoclaw render`, the same as `render.mjs` of the
+/// code2media skill. The required ones are optional here so a missing one
+/// is reported the way the script reports it, not as a usage error.
+#[cfg(feature = "render")]
+#[derive(Args, Debug, Default)]
+pub struct RenderArgs {
+    /// HTML fragment file to render
+    #[arg(long)]
+    pub html: Option<PathBuf>,
+    /// Output file (parent directories are created)
+    #[arg(short = 'o', long)]
+    pub output: Option<PathBuf>,
+    /// Canvas width in px (default: 1200)
+    #[arg(long)]
+    pub width: Option<u32>,
+    /// Canvas height in px (default: 630)
+    #[arg(long)]
+    pub height: Option<u32>,
+    /// JPEG/WebP quality, 0-100
+    #[arg(long)]
+    pub quality: Option<u32>,
+    /// A CSS file applied before rendering
+    #[arg(long)]
+    pub css: Option<PathBuf>,
+    /// A font file to register; repeatable. Default: the common system fonts
+    #[arg(long = "font")]
+    pub font: Vec<String>,
+    /// Register no fonts (the built-in Latin font only)
+    #[arg(long)]
+    pub no_fonts: bool,
+    /// png, jpeg, webp or svg (default: from the output file's extension, else png)
+    #[arg(long)]
+    pub format: Option<String>,
+    /// Write a paged PDF instead of an image
+    #[arg(long)]
+    pub pdf: bool,
+    /// PDF page size: a3, a4, a5, b4, b5, letter, legal, ledger (default: a4)
+    #[arg(long)]
+    pub size: Option<String>,
+    /// PDF: swap the page's width and height
+    #[arg(long)]
+    pub landscape: bool,
+    /// PDF: the document title, written to the metadata
+    #[arg(long)]
+    pub title: Option<String>,
+    /// PDF: an HTML band repeated at the top of every page
+    #[arg(long)]
+    pub header: Option<String>,
+    /// PDF: an HTML band repeated at the bottom of every page
+    #[arg(long)]
+    pub footer: Option<String>,
+    /// PDF: build a bookmark outline from the headings
+    #[arg(long)]
+    pub outline: bool,
+    /// Render an animation from the template's CSS @keyframes: webp, gif or apng
+    #[arg(long)]
+    pub animation: Option<String>,
+    /// Animation: frames per second (default: 30)
+    #[arg(long)]
+    pub fps: Option<u32>,
+    /// Animation: duration in milliseconds (default: 1000)
+    #[arg(long)]
+    pub duration: Option<u32>,
+}
+
+/// The arguments of `autoclaw render-series`, the same as
+/// `render-series.mjs` of the poster-maker skill.
+#[cfg(feature = "render")]
+#[derive(Args, Debug, Default)]
+pub struct RenderSeriesArgs {
+    /// The shared series template (HTML with {{TOKEN}} placeholders)
+    #[arg(long)]
+    pub template: Option<PathBuf>,
+    /// JSON file with optional width/height, shared tokens and a non-empty "pages" array
+    #[arg(long)]
+    pub data: Option<PathBuf>,
+    /// Directory for the filled templates and the rendered pages
+    #[arg(long)]
+    pub outdir: Option<PathBuf>,
+    /// Canvas width in px (default: the data file's width, else 1080)
+    #[arg(long)]
+    pub width: Option<u32>,
+    /// Canvas height in px (default: the data file's height, else 1440)
+    #[arg(long)]
+    pub height: Option<u32>,
+    /// png, jpeg, webp or svg (default: png)
+    #[arg(long)]
+    pub format: Option<String>,
+    /// A font file to register; repeatable. Default: the common system fonts
+    #[arg(long = "font")]
+    pub font: Vec<String>,
+    /// Register no fonts (the built-in Latin font only)
+    #[arg(long)]
+    pub no_fonts: bool,
 }
 
 #[derive(Subcommand, Debug)]

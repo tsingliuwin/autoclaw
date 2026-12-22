@@ -6,7 +6,7 @@ description: 开发票/生成发票/报价单/收据/采购单/对账单/账单/
 description_zh: 生成正式商务票据 PDF:发票、报价单、收据、采购单、对账单、账单。金额右对齐、税行规范、表格跨页表头重复、页码页脚,中英双语排版可选。离线毫秒级渲染,支持按订单数据批量出票。
 description_en: Generate formal business document PDFs — invoices, quotes, purchase orders, receipts, statements. Right-aligned amounts, tax lines, repeating table headers across pages, page-number footers, optional bilingual layouts. Offline, batch-ready.
 category: office
-version: 1.1.0
+version: 1.1.1
 author: AutoClaw
 ---
 
@@ -40,10 +40,10 @@ author: AutoClaw
 - 表格行加 `break-inside:avoid` 防跨页劈行;`<thead>` 会跨页自动重复,明细多也不怕
 - 页脚固定放页码:`第 <span class="pageNumber"></span> 页 / 共 <span class="totalPages"></span> 页`
 - 编号规则清晰可见(如 `QU-2026-0912`),日期用完整格式;中英双语条款便于跨境
-- 渲染命令:
+- 渲染命令(在 AutoClaw 里用内置命令,不需要 Node;没有 `autoclaw` 命令的环境把 `autoclaw render` 换成 `node "<技能目录>/scripts/render.mjs"`,参数相同):
 
 ```bash
-node "<技能目录>/scripts/render.mjs" --html invoice.html --pdf -o invoice.pdf --size a4 \
+autoclaw render --html invoice.html --pdf -o invoice.pdf --size a4 \
   --title "发票 INV-2026-0001" \
   --footer '<div style="width:100%;text-align:center;font-size:10px;color:#94a3b8">第 <span class="pageNumber"></span> 页 / 共 <span class="totalPages"></span> 页</div>'
 ```

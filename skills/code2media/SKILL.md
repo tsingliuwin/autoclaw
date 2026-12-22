@@ -6,7 +6,7 @@ description: "Universal media renderer with no fixed template — any custom lay
 description_zh: 通用多媒体渲染:不限模板、尺寸与风格,把内容渲染成精确的图片、矢量 SVG、分页 PDF 和动图。离线渲染,无需浏览器,毫秒级出图,文字排版 100% 精确。
 description_en: The universal media renderer — no fixed templates, any layout, size or style, rendered as precise images, vector SVG, paged PDFs and animations. Offline, no browser, millisecond-per-render.
 category: image
-version: 1.3.0
+version: 1.3.1
 author: AutoClaw
 ---
 
@@ -30,14 +30,20 @@ author: AutoClaw
    - 用 Tailwind v4 规范名(渐变是 `bg-linear-to-br`,不是 v3 的 `bg-gradient-to-br`)
    - 根元素撑满画布:`tw="w-full h-full ..."`
 2. **写出 HTML 片段文件**(不需要完整 HTML 文档),数据直接填进模板。
-3. **运行渲染脚本**:
+3. **运行渲染**。在 AutoClaw 里用内置命令 `autoclaw render`,不需要 Node、也不需要安装任何依赖:
+   ```bash
+   autoclaw render --html card.html -o card.png --width 1200 --height 630
+   ```
+   没有 `autoclaw` 命令的环境(其它 agent 平台)才运行技能脚本,参数与输出完全相同:
    ```bash
    node "<技能目录>/scripts/render.mjs" --html card.html -o card.png --width 1200 --height 630
    ```
-   首次运行会自动安装 takumi-js / takumi-pdf(一次性,需网络);之后完全离线。
-4. **校验并交付**:确认脚本输出 `OK` 与文件存在,把输出路径告诉用户。渲染是毫秒级的,改模板重渲染的成本几乎为零——效果不满意就直接改了再跑。
+   脚本首次运行会自动安装 takumi-js / takumi-pdf(一次性,需网络);之后完全离线。
+4. **校验并交付**:确认命令输出 `OK` 与文件存在,把输出路径告诉用户。渲染是毫秒级的,改模板重渲染的成本几乎为零——效果不满意就直接改了再跑。stderr 里的 `Warning: …` 是提前发现的两类静默失败(`class` 里误写 Tailwind 工具类、有中文但没探测到 CJK 字体),先修再交付。
 
 ## 命令速查
+
+`autoclaw render` 与 `node scripts/render.mjs` 的参数、输出格式相同,下面以脚本为例;在 AutoClaw 里把 `node scripts/render.mjs` 换成 `autoclaw render` 即可。
 
 ```bash
 # 静态图片(png/jpeg/webp),尺寸自定
@@ -71,7 +77,7 @@ JPEG/WebP 可加 `--quality 80`。PDF 表格加 `style="break-inside:avoid"` 防
 
 ## 批量场景
 
-要批量生成(如 200 份证书、按订单出发票)时:写一个循环脚本,读数据(_CSV/JSON_),把每条数据填进同一份模板后循环调用 `render.mjs`。单张渲染约几十毫秒,200 份几秒完成;输出确定性意味着同一份数据永远得到同样的文件。
+要批量生成(如 200 份证书、按订单出发票)时:写一个循环脚本,读数据(_CSV/JSON_),把每条数据填进同一份模板后循环调用 `autoclaw render`(没有该命令时用 `render.mjs`)。单张渲染约几十毫秒,200 份几秒完成;输出确定性意味着同一份数据永远得到同样的文件。
 
 ## 环境要求与故障排查
 

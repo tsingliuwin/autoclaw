@@ -6,7 +6,7 @@ description: 生成海报/做海报/公众号封面/小红书配图/朋友圈配
 description_zh: 生成社媒视觉物料:海报、公众号封面、小红书/朋友圈配图、OG 分享卡、头图、横幅。大字排版 + 品牌渐变,像素精确、离线毫秒级出图,内置封面/OG/方图等现成模板与尺寸规范。
 description_en: Generate social-ready posters, article covers, OG/share cards and banners with big-type layouts and brand gradients. Pixel-exact, offline, milliseconds per render, with ready-made templates and platform size specs.
 category: image
-version: 1.2.1
+version: 1.2.2
 author: AutoClaw
 ---
 
@@ -56,11 +56,12 @@ author: AutoClaw
    - Tailwind 工具类写 **`tw` 属性**(`class` 不编译 Tailwind);
    - 用 v4 规范名(渐变 `bg-linear-to-br`,不是 `bg-gradient-to-br`);
    - 根元素撑满画布 `tw="w-full h-full ..."`。
-3. **渲染**:
+3. **渲染**。在 AutoClaw 里用内置命令,不需要 Node:
    ```bash
-   node "<技能目录>/scripts/render.mjs" --html poster.html -o poster.png --width 1080 --height 1080
+   autoclaw render --html poster.html -o poster.png --width 1080 --height 1080
    ```
-4. **过质量清单**(下方),不满意改了重跑——渲染是毫秒级的。渲染脚本会在 stderr 提前 Warning 两类高发的静默失败:`class` 里误写 Tailwind 工具类、模板含中文但没探测到 CJK 字体——看到 Warning 先修再交付。
+   没有 `autoclaw` 命令的环境才运行技能脚本(参数与输出相同):`node "<技能目录>/scripts/render.mjs" --html poster.html -o poster.png --width 1080 --height 1080`
+4. **过质量清单**(下方),不满意改了重跑——渲染是毫秒级的。渲染命令会在 stderr 提前 Warning 两类高发的静默失败:`class` 里误写 Tailwind 工具类、模板含中文但没探测到 CJK 字体——看到 Warning 先修再交付。
 
 ## 海报视觉质量清单
 
@@ -82,17 +83,19 @@ author: AutoClaw
 
 ## 多图系列笔记
 
-小红书多图笔记要求全套同尺寸同风格。用 `templates/social-post-series.html`(页眉品牌位、右上篇章胶囊、右下页码都是 `{{TOKEN}}` 占位)+ `scripts/render-series.mjs`,数据驱动一次出整套:
+小红书多图笔记要求全套同尺寸同风格。用 `templates/social-post-series.html`(页眉品牌位、右上篇章胶囊、右下页码都是 `{{TOKEN}}` 占位),数据驱动一次出整套。在 AutoClaw 里用内置命令,不需要 Node:
 
 ```bash
-node "<技能目录>/scripts/render-series.mjs" --template "<技能目录>/templates/social-post-series.html" \
+autoclaw render-series --template "<技能目录>/templates/social-post-series.html" \
   --data series.json --outdir out/ --width 1080 --height 1440
 ```
 
+没有 `autoclaw` 命令的环境才运行技能脚本,参数与输出相同:`node "<技能目录>/scripts/render-series.mjs" --template … --data series.json --outdir out/`。
+
 - `series.json` 写法见同目录示例 `social-post-series.json`:`shared` 放全系列相同字段(品牌/篇章胶囊/页脚,**配色也走数据**——`BG_TOP/BG_MID/BG_BOT` 背景渐变与 `ACCENT/ACCENT_SOFT` 强调色),`pages[]` 放每页的标题与内容;`{{PAGE}}/{{TOTAL}}` 页码自动按 `01 / 04` 风格填充
 - **"同一根模板"约束的是一个系列之内**:同系列必须复用同一根模板与同一组配色 token,只换标题区/内容区——系列内风格漂移比单页丑更伤账号;**不同系列、不同品牌之间则必须换骨架换配色**(换配色直接改数据即可,换明暗底色类型就改模板骨架),别让每个账号都长一个样
-- `--font 字体文件.ttf`(可多个)与 `--no-fonts` 会透传给每一页的 `render.mjs`——整套系列换字体在这里统一入口,别逐页单渲;传 `--font` 后自动探测关闭,font-family 栈要同步以新字体名开头
-- 每页会同时落一份填好的 `.html`;单页不满意可直接改它,再用 `render.mjs` 单独重渲这一页
+- `--font 字体文件.ttf`(可多个)与 `--no-fonts` 会作用于每一页——整套系列换字体在这里统一入口,别逐页单渲;传 `--font` 后自动探测关闭,font-family 栈要同步以新字体名开头
+- 每页会同时落一份填好的 `.html`;单页不满意可直接改它,再用 `autoclaw render` 单独重渲这一页
 
 ## 环境要求
 

@@ -8,6 +8,10 @@ mod config;
 mod llm;
 mod output;
 mod providers;
+#[cfg(feature = "render")]
+mod render;
+#[cfg(feature = "render")]
+mod render_cmd;
 mod retry;
 mod sandbox;
 mod shell;
@@ -119,6 +123,11 @@ async fn dispatch(cli: Cli, options: CliOptions) -> i32 {
             .await
         }
         Some(Command::Skill { action }) => skill_cmd::run(action).await,
+        // Rendering needs no model and reads no configuration.
+        #[cfg(feature = "render")]
+        Some(Command::Render { args }) => render_cmd::render(args),
+        #[cfg(feature = "render")]
+        Some(Command::RenderSeries { args }) => render_cmd::render_series(args),
         _ => run_chat(&query, options).await,
     }
 }

@@ -3,6 +3,8 @@
 //! back to the model.
 
 pub mod core;
+#[cfg(feature = "render")]
+pub mod render;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -78,6 +80,10 @@ pub static REGISTRY: &[&ToolSpec] = &[
     &core::READ_FILE_TOOL,
     &core::WRITE_FILE_TOOL,
     &core::DATETIME_TOOL,
+    #[cfg(feature = "render")]
+    &render::RENDER_IMAGE_TOOL,
+    #[cfg(feature = "render")]
+    &render::RENDER_PDF_TOOL,
 ];
 
 pub fn tool_definitions(config: &AppConfig) -> Vec<Value> {

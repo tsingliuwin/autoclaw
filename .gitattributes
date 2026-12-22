@@ -1,0 +1,6 @@
+# Font files are embedded in the executable byte for byte.
+*.woff2 binary
+*.woff binary
+*.ttf binary
+*.otf binary
+*.ttc binary

@@ -300,13 +300,18 @@ struct Capture {
     truncated: bool,
 }
 
-/// Runs `command` in the resolved shell, capturing both output streams up to
-/// `max_buffer` bytes in total and killing the whole process tree on timeout
-/// or buffer overflow.
-pub async fn exec_shell_command(command: &str, opts: ShellExecOptions) -> ShellExecResult {
+/// A shell command prepared for spawning: the program and arguments (the
+/// shell, or the sandbox's wrapper around it), its environment, the sandbox
+/// hook and its own process group are set. The caller decides where the
+/// output goes and whether to wait for it.
+pub fn prepare_shell_command(
+    command: &str,
+    launch: Option<Launch>,
+    cwd: Option<&Path>,
+) -> (tokio::process::Command, ShellType) {
     let shell_type = resolve_shell_type(&AppConfig::default());
     // The launch plan decides what runs and what is applied before it starts.
-    let (invocation, hook, extra_env, helper) = match opts.launch {
+    let (invocation, hook, extra_env, helper) = match launch {
         Some(Launch::Hooked {
             invocation,
             hook,
@@ -325,7 +330,7 @@ pub async fn exec_shell_command(command: &str, opts: ShellExecOptions) -> ShellE
         // clear "command not found" instead of a failed program.
         apply_spawn_env(&mut cmd);
     }
-    if let Some(cwd) = &opts.cwd {
+    if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
     #[cfg(unix)]
@@ -339,10 +344,6 @@ pub async fn exec_shell_command(command: &str, opts: ShellExecOptions) -> ShellE
     }
     #[cfg(not(unix))]
     let _ = hook;
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -352,6 +353,18 @@ pub async fn exec_shell_command(command: &str, opts: ShellExecOptions) -> ShellE
         // Own process group, so the whole tree can be signalled at once.
         cmd.process_group(0);
     }
+    (cmd, shell_type)
+}
+
+/// Runs `command` in the resolved shell, capturing both output streams up to
+/// `max_buffer` bytes in total and killing the whole process tree on timeout
+/// or buffer overflow.
+pub async fn exec_shell_command(command: &str, opts: ShellExecOptions) -> ShellExecResult {
+    let (mut cmd, shell_type) = prepare_shell_command(command, opts.launch, opts.cwd.as_deref());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
 
     let mut child = match cmd.spawn() {
         Ok(child) => child,

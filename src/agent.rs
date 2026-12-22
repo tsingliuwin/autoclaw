@@ -129,6 +129,15 @@ impl Agent {
         config: AppConfig,
     ) -> Result<Agent, LlmError> {
         let client = LlmClient::new(api_key, base_url)?;
+        let mut config = config;
+        // The tools that call the model themselves (the prompt optimizer, the
+        // image generator) use the key, address and model this agent uses:
+        // the resolved ones, not only what the configuration file lists.
+        config.set("apiKey", api_key);
+        if let Some(base_url) = base_url.filter(|base| !base.is_empty()) {
+            config.set("baseUrl", base_url);
+        }
+        config.set("model", model);
         // The installed skills ride along as one line each.
         let skills_manifest = crate::skills::build_skills_manifest(&config, None);
         Ok(Agent {

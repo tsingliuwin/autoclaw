@@ -2,6 +2,7 @@
 //! the gates every command-launching tool passes through.
 
 use std::path::Path;
+use std::sync::OnceLock;
 
 use serde_json::{json, Value};
 
@@ -171,6 +172,72 @@ fn sensitive_path_block(path: &str, verb: &str) -> String {
     )
 }
 
+use std::error::Error as _;
+
+/// Whether the URL names this machine (`localhost`, `127.0.0.0/8`,
+/// `[::1]`). Such requests bypass proxies: the proxy environment variables
+/// common on developer machines would otherwise send a local service (or a
+/// test double) through the proxy, which cannot reach it.
+pub(crate) fn is_loopback_url(url: &str) -> bool {
+    let after_scheme = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority
+        .rsplit_once(':')
+        .map(|(host, _)| host)
+        .unwrap_or(authority);
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host == "::1"
+        || host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// The client for requests to this machine: no proxy, whatever the
+/// environment says.
+fn loopback_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .expect("a client without a proxy")
+    })
+}
+
+/// A POST through the shared client, or through the proxy-free one when the
+/// address is this machine's.
+pub(crate) fn post(http: &reqwest::Client, url: &str) -> reqwest::RequestBuilder {
+    if is_loopback_url(url) {
+        loopback_client().post(url)
+    } else {
+        http.post(url)
+    }
+}
+
+/// A GET, like [`post`].
+pub(crate) fn get(http: &reqwest::Client, url: &str) -> reqwest::RequestBuilder {
+    if is_loopback_url(url) {
+        loopback_client().get(url)
+    } else {
+        http.get(url)
+    }
+}
+
+/// A network failure in a few words, for the tool results: the cause,
+/// without the address, which for a webhook carries its token.
+pub(crate) fn transport_message(err: &reqwest::Error) -> String {
+    if err.is_timeout() {
+        return "request timed out".to_string();
+    }
+    if err.is_connect() {
+        return "connection failed".to_string();
+    }
+    err.source()
+        .map(|source| source.to_string())
+        .unwrap_or_else(|| "network error".to_string())
+}
+
 /// What the confirmation gate decided for a command.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Confirmation {
@@ -225,7 +292,7 @@ pub fn sandboxed_launch(env: &ToolEnv, command: &str) -> Result<Option<sandbox::
         .map_err(|err| format!("Error: cannot determine the working directory: {err}"))?;
     sandbox::plan(&env.config, command, &workspace).map(Some)
 }
-fn arg_str<'a>(args: &'a Value, key: &str) -> &'a str {
+pub(crate) fn arg_str<'a>(args: &'a Value, key: &str) -> &'a str {
     args.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
@@ -834,5 +901,32 @@ mod tests {
         assert_eq!(lexical_normalize("a/./b/../c"), "a/c");
         assert_eq!(lexical_normalize("../../x"), "../../x");
         assert_eq!(lexical_normalize("C:\\a\\..\\b"), "C:/b");
+    }
+}
+
+#[cfg(test)]
+mod loopback_tests {
+    use super::*;
+
+    #[test]
+    fn only_loopback_addresses_bypass_proxies() {
+        for local in [
+            "http://127.0.0.1:11434/v1",
+            "http://localhost:8080",
+            "http://[::1]:9/v1",
+            "http://127.5.6.7",
+            "https://LOCALHOST/hook?x=1",
+        ] {
+            assert!(is_loopback_url(local), "{local}");
+        }
+        for remote in [
+            "",
+            "https://api.openai.com/v1",
+            "http://10.0.0.2:8000/v1",
+            "http://localhost.example.com",
+            "http://127.0.0.1.evil.com/",
+        ] {
+            assert!(!is_loopback_url(remote), "{remote:?}");
+        }
     }
 }

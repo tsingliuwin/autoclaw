@@ -2,9 +2,15 @@
 //! an optional availability rule, and a handler that returns the text handed
 //! back to the model.
 
+pub mod background;
 pub mod core;
+pub mod email;
+pub mod image;
+pub mod notify;
+pub mod prompt_optimizer;
 #[cfg(feature = "render")]
 pub mod render;
+pub mod search;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -42,6 +48,8 @@ pub struct ToolEnv {
     pub stdin_is_tty: Option<bool>,
     /// Test seam: the answer the confirmation prompt would get.
     pub confirm_answer: Option<bool>,
+    /// Test seam: where `web_search` sends its query; `None` is Tavily.
+    pub tavily_url: Option<String>,
 }
 
 impl ToolEnv {
@@ -51,6 +59,7 @@ impl ToolEnv {
             http: reqwest::Client::new(),
             stdin_is_tty: None,
             confirm_answer: None,
+            tavily_url: None,
         }
     }
 
@@ -80,10 +89,18 @@ pub static REGISTRY: &[&ToolSpec] = &[
     &core::READ_FILE_TOOL,
     &core::WRITE_FILE_TOOL,
     &core::DATETIME_TOOL,
+    &prompt_optimizer::PROMPT_OPTIMIZER_TOOL,
+    &email::EMAIL_TOOL,
+    &search::SEARCH_TOOL,
+    &notify::NOTIFY_TOOL,
+    &image::IMAGE_TOOL,
     #[cfg(feature = "render")]
     &render::RENDER_IMAGE_TOOL,
     #[cfg(feature = "render")]
     &render::RENDER_PDF_TOOL,
+    &background::START_BACKGROUND_TOOL,
+    &background::CHECK_BACKGROUND_TOOL,
+    &background::STOP_BACKGROUND_TOOL,
 ];
 
 pub fn tool_definitions(config: &AppConfig) -> Vec<Value> {

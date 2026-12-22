@@ -159,7 +159,7 @@ pub struct LlmClient {
 impl LlmClient {
     pub fn new(api_key: &str, base_url: Option<&str>) -> Result<LlmClient, LlmError> {
         let mut builder = reqwest::Client::builder();
-        if is_loopback_base(base_url) {
+        if crate::tools::core::is_loopback_url(base_url.unwrap_or_default()) {
             builder = builder.no_proxy();
         }
         let http = builder
@@ -178,6 +178,82 @@ impl LlmClient {
     /// The shared HTTP client, for tools that also talk to the network.
     pub fn http_client(&self) -> &reqwest::Client {
         &self.http
+    }
+
+    /// The API base URL, without a trailing slash.
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// The key every request to this endpoint carries.
+    pub fn api_key(&self) -> &str {
+        &self.api_key
+    }
+
+    /// One completion answered in a single response, for the tools that
+    /// call the model themselves. The answer is the assistant's text; a
+    /// failure is reported the way the agent loop reports one.
+    pub async fn chat_complete(
+        &self,
+        model: &str,
+        messages: &[Message],
+    ) -> Result<String, LlmError> {
+        let url = format!("{}/chat/completions", self.base_url);
+        let body = json!({
+            "model": model,
+            "messages": messages.iter().map(Message::to_json).collect::<Vec<_>>(),
+            "stream": false,
+        });
+        let response = self
+            .post_with_retry(&url, &body, std::time::Duration::from_secs(120))
+            .await?;
+        let text = response.text().await.map_err(transport_error)?;
+        let value: Value = serde_json::from_str(&text)
+            .map_err(|err| LlmError::transport(format!("the response is not JSON: {err}")))?;
+        value
+            .pointer("/choices/0/message/content")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| LlmError::transport("the response carries no message".to_string()))
+    }
+
+    /// A JSON POST with the retries of the agent loop, inside `timeout`.
+    async fn post_with_retry(
+        &self,
+        url: &str,
+        body: &Value,
+        timeout: std::time::Duration,
+    ) -> Result<reqwest::Response, LlmError> {
+        let send = || {
+            let http = self.http.clone();
+            let url = url.to_string();
+            let api_key = self.api_key.clone();
+            let body = body.clone();
+            // A copy per attempt, so the future owns it.
+            let per_attempt = timeout;
+            async move {
+                let response = http
+                    .post(&url)
+                    .timeout(per_attempt)
+                    .bearer_auth(&api_key)
+                    .json(&body)
+                    .send()
+                    .await
+                    .map_err(transport_error)?;
+                if let Err(err) = response.error_for_status_ref() {
+                    let status = err.status().map(|s| s.as_u16()).unwrap_or(0);
+                    let detail = response.text().await.unwrap_or_default();
+                    return Err(LlmError {
+                        status: Some(status),
+                        code: None,
+                        message: format_status_error(status, &detail),
+                        timed_out: false,
+                    });
+                }
+                Ok(response)
+            }
+        };
+        with_retry(send, RetryOptions::default(), |_, _, _| {}).await
     }
 
     /// One streamed completion. Retries cover the request phase only: a
@@ -416,28 +492,6 @@ fn transport_error(err: reqwest::Error) -> LlmError {
     }
 }
 
-/// Whether the endpoint is on this machine (`127.0.0.1`, `localhost`,
-/// `[::1]`). Such requests bypass proxies: the proxy environment variables
-/// common on developer machines would otherwise send a local model server
-/// (or a test double) through the proxy, which cannot reach it.
-fn is_loopback_base(base_url: Option<&str>) -> bool {
-    let Some(base) = base_url else {
-        return false;
-    };
-    let after_scheme = base.split_once("://").map(|(_, rest)| rest).unwrap_or(base);
-    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
-    let host = authority
-        .rsplit_once(':')
-        .map(|(host, _)| host)
-        .unwrap_or(authority);
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    host.eq_ignore_ascii_case("localhost")
-        || host == "::1"
-        || host
-            .parse::<std::net::Ipv4Addr>()
-            .is_ok_and(|ip| ip.is_loopback())
-}
-
 /// Shapes an HTTP failure the way the OpenAI SDK reports it, so the retry
 /// policy's `status code NNN` rule and users both recognize it.
 fn format_status_error(status: u16, detail: &str) -> String {
@@ -620,26 +674,6 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.status, Some(401));
         assert!(err.message.contains("status code 401"));
-    }
-
-    #[test]
-    fn only_loopback_endpoints_bypass_proxies() {
-        for local in [
-            "http://127.0.0.1:11434/v1",
-            "http://localhost:8080",
-            "http://[::1]:9/v1",
-            "http://127.5.6.7",
-        ] {
-            assert!(is_loopback_base(Some(local)), "{local}");
-        }
-        for remote in [
-            None,
-            Some("https://api.openai.com/v1"),
-            Some("http://10.0.0.2:8000/v1"),
-            Some("http://localhost.example.com"),
-        ] {
-            assert!(!is_loopback_base(remote), "{remote:?}");
-        }
     }
 
     #[tokio::test]

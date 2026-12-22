@@ -33,8 +33,15 @@ enum Mode {
 }
 
 /// Requests received, requests open right now, the most requests that were
-/// ever open at once, and the flag that ends the mock.
-type Counters = (AtomicUsize, AtomicUsize, AtomicUsize, AtomicBool);
+/// ever open at once, the flag that ends the mock, and the last request
+/// body received.
+type Counters = (
+    AtomicUsize,
+    AtomicUsize,
+    AtomicUsize,
+    AtomicBool,
+    std::sync::Mutex<String>,
+);
 
 /// The last chunk of a stream: no text, just the usage. As in the
 /// TypeScript tests no chunk carries a `finish_reason`; the stream ends
@@ -74,6 +81,7 @@ impl MockLlm {
             AtomicUsize::new(0),
             AtomicUsize::new(0),
             AtomicBool::new(false),
+            std::sync::Mutex::new(String::new()),
         ));
         let accept_counters = Arc::clone(&counters);
         thread::spawn(move || {
@@ -96,6 +104,15 @@ impl MockLlm {
     /// Requests received so far.
     fn served(&self) -> usize {
         self.counters.0.load(Ordering::SeqCst)
+    }
+
+    /// The body of the most recent request, as the model endpoint saw it.
+    fn last_request(&self) -> String {
+        self.counters
+            .4
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// The most requests that were open at the same time.
@@ -134,6 +151,10 @@ fn serve(
     let Some(request) = read_request(&mut stream) else {
         return;
     };
+    *counters
+        .4
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = request.clone();
     if !request.starts_with("POST ") || !request.contains("/chat/completions") {
         let _ =
             stream.write_all(http_response("404 Not Found", "application/json", "{}").as_bytes());
@@ -433,6 +454,12 @@ fn runs_a_batch_to_completion_and_exits_zero() {
         run.stdout
     );
     assert_eq!(mock.served(), 2);
+    // Every task is told which skills are installed: the built-in ones,
+    // unpacked into the isolated home.
+    let request = mock.last_request();
+    assert!(request.contains("INSTALLED SKILL PACKAGES"), "{request}");
+    assert!(request.contains("code2media (v"), "{request}");
+    assert!(request.contains(".autoclaw"), "{request}");
     let results = workspace.results("tasks.results.jsonl");
     assert_eq!(results.len(), 2);
     assert_eq!(results[0]["id"], "t1");

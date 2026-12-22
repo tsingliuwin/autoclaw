@@ -23,9 +23,15 @@ owo-colors = "4"
 # local time correct on Windows and in images without tzdata.
 jiff = "0.2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Deflate for skill packages, pure Rust; also used by build.rs to embed the
+# built-in skills.
+miniz_oxide = "0.8"
 inquire = "0.7"
 takumi = { version = "2", features = ["from-html", "svg-backend"], optional = true }
 takumi-pdf = { version = "0.22", optional = true }
+
+[build-dependencies]
+miniz_oxide = "0.8"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

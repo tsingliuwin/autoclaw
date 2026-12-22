@@ -69,6 +69,33 @@ pub enum Command {
         #[arg(short = 'c', long)]
         concurrency: Option<String>,
     },
+    /// Manage skill packages (SKILL.md format, WorkBuddy-store compatible)
+    Skill {
+        #[command(subcommand)]
+        action: SkillAction,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum SkillAction {
+    /// List discovered skills across builtin / user / project scopes
+    List,
+    /// Install a skill from an https .zip URL, a local .zip, or a directory (default: ~/.autoclaw/skills/; -p: .autoclaw/skills/)
+    Install {
+        target: String,
+        /// Install into the project scope (.autoclaw/skills/) instead of the user scope — commit it to share skills with a team
+        #[arg(short = 'p', long)]
+        project: bool,
+    },
+    /// Remove a user-installed skill (~/.autoclaw/skills/)
+    Remove { name: String },
+    /// Package a skill directory into a store-upload zip (skills/<name>/ at zip root)
+    Pack {
+        dir: PathBuf,
+        /// Output zip path (default: <name>-skill.zip in cwd)
+        #[arg(short = 'o', long)]
+        output: Option<PathBuf>,
+    },
 }
 
 impl Cli {

@@ -11,8 +11,11 @@ mod providers;
 mod retry;
 mod sandbox;
 mod shell;
+mod skill_cmd;
+mod skills;
 mod tools;
 mod ui;
+mod zip;
 
 #[cfg(test)]
 mod testsupport;
@@ -94,6 +97,7 @@ async fn interrupted() {
 }
 
 async fn dispatch(cli: Cli, options: CliOptions) -> i32 {
+    let query = cli.query();
     match cli.command {
         Some(Command::Batch {
             manifest,
@@ -114,7 +118,8 @@ async fn dispatch(cli: Cli, options: CliOptions) -> i32 {
             )
             .await
         }
-        _ => run_chat(&cli.query(), options).await,
+        Some(Command::Skill { action }) => skill_cmd::run(action).await,
+        _ => run_chat(&query, options).await,
     }
 }
 

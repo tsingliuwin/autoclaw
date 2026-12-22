@@ -119,6 +119,7 @@ dependencies = [
  "jiff",
  "landlock",
  "libc",
+ "miniz_oxide 0.8.9",
  "owo-colors",
  "regex",
  "reqwest",

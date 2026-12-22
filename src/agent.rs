@@ -129,10 +129,15 @@ impl Agent {
         config: AppConfig,
     ) -> Result<Agent, LlmError> {
         let client = LlmClient::new(api_key, base_url)?;
+        // The installed skills ride along as one line each.
+        let skills_manifest = crate::skills::build_skills_manifest(&config, None);
         Ok(Agent {
             http: client.http_client().clone(),
             client,
-            messages: vec![Message::System(build_system_prompt(&config, None))],
+            messages: vec![Message::System(build_system_prompt(
+                &config,
+                skills_manifest.as_deref(),
+            ))],
             model: model.to_string(),
             config,
             output: Arc::new(ConsoleOutput),
@@ -820,7 +825,12 @@ mod tests {
         home: PathBuf,
     }
 
-    async fn harness(script: Vec<Scripted>, config: AppConfig, tool: ToolFn) -> Harness {
+    async fn harness(script: Vec<Scripted>, mut config: AppConfig, tool: ToolFn) -> Harness {
+        // Unless a test asks for skills, the agent under test must neither
+        // read the developer's own skills nor unpack the built-in ones.
+        if config.values.get("skillsEnabled").is_none() {
+            config.set("skillsEnabled", false);
+        }
         let server = MockLlm::start(script).await;
         let recorder = Arc::new(Recorder::default());
         let tool_calls = Arc::new(StdMutex::new(Vec::new()));
@@ -1530,6 +1540,52 @@ mod tests {
             Some("## Skills\n- demo (v1.0.0): shows a skill"),
         );
         assert!(with_skills.contains("- Utility: get_current_datetime — accurate system time for temporal reasoning\n\n## Skills\n- demo (v1.0.0): shows a skill\n\nRULES OF ENGAGEMENT:"));
+    }
+
+    // The scope override is process-wide, so this test holds the lock while
+    // it awaits: the other tests that could take it are not running.
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn the_system_prompt_lists_the_installed_skills() {
+        let _guard = crate::skills::lock_default_scopes();
+        let skills = tempfile::tempdir().unwrap();
+        // One skill directory inside the scope, as discovery expects.
+        let demo = skills.path().join("demo");
+        std::fs::create_dir_all(&demo).unwrap();
+        std::fs::write(
+            demo.join("SKILL.md"),
+            "---\nname: demo-skill\ndescription: Shows a skill\nversion: 1.0.0\n---\n# Demo\n",
+        )
+        .unwrap();
+        crate::skills::set_default_scopes_for_tests(Some(vec![crate::skills::SkillScope {
+            dir: skills.path().to_path_buf(),
+            source: crate::skills::SkillSource::User,
+        }]));
+        // Skills are enabled explicitly: the harness turns them off unless
+        // a test says otherwise.
+        let mut config = AppConfig::default();
+        config.set("maxSteps", 1);
+        config.set("skillsEnabled", true);
+        let mut h = harness(
+            vec![Scripted::Stream(vec![sse(json!({ "content": "ok" }))])],
+            config,
+            fixed_tool("x"),
+        )
+        .await;
+        h.agent.chat("hi").await;
+        let requests = h.server.requests().await;
+        let system = requests[0]["messages"][0]["content"]
+            .as_str()
+            .expect("the system prompt");
+        assert!(system.contains("INSTALLED SKILL PACKAGES"), "{system}");
+        assert!(
+            system.contains(&format!(
+                "- demo-skill (v1.0.0): Shows a skill [read {}]",
+                demo.join("SKILL.md").display()
+            )),
+            "{system}"
+        );
+        crate::skills::set_default_scopes_for_tests(None);
     }
 
     #[test]

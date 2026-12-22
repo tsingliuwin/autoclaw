@@ -10,6 +10,7 @@
 - Batch mode is re-implemented with the same manifest, results file, options (`-o`, `--fail-fast`, `--resume`, `-c`) and exit codes as 1.3.8, and is now covered end to end: the real executable runs against a mock model endpoint, including the interrupt exit code `130` and fail-fast on the command line, which 1.3.8 did not test.
 - Two corrections to batch mode, kept on purpose: the summary line's total now counts the tasks in the manifest (1.3.8 counted resumed tasks twice), and the default results file replaces only the file name's extension, so a manifest in a directory whose name contains a dot (`releases/1.2/tasks`) gets `releases/1.2/tasks.results.jsonl` instead of `releases/1.results.jsonl`.
 - SIGTERM on Unix and Ctrl+Break on Windows end a run the same way Ctrl+C does.
+- The skill system is re-implemented: `skill list`, `install`, `remove` and `pack` keep the rules of 1.3.8 (three scopes with shadowing, safe skill names, validation of every zip entry before anything is written), and the system prompt lists the installed skills one line each. The three built-in skills are embedded in the executable and unpacked into `~/.autoclaw/cache/skills/` when first needed, so a bare executable finds them without a source tree. Their scripts still run with Node until the `autoclaw render` commands arrive.
 
 ### Added
 - poster-maker skill v1.2.1: the render-series script forwards font flags, plus a font selection guide.

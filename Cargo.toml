@@ -2,7 +2,7 @@
 name = "autoclaw"
 version = "2.0.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "An extremely lightweight AI agent that runs large batches of tasks with minimal resources"
 license = "MIT"
 repository = "https://github.com/tsingliuwin/autoclaw"

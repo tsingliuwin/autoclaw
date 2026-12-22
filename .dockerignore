@@ -3,4 +3,12 @@ dist
 .git
 .github
 .autoclaw
+.zcode
+target
+coverage
+output
+examples
+*.zip
+test-invoice.html
 *.md
+!THIRD_PARTY_LICENSES.md

@@ -1,0 +1,58 @@
+{
+  "name": "autoclaw",
+  "version": "2.0.0",
+  "description": "An extremely lightweight AI agent that runs large batches of tasks with minimal resources",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tsingliuwin/autoclaw.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tsingliuwin/autoclaw/issues"
+  },
+  "homepage": "https://github.com/tsingliuwin/autoclaw#readme",
+  "keywords": [
+    "ai",
+    "cli",
+    "agent",
+    "automation",
+    "openai",
+    "tool",
+    "docker",
+    "headless",
+    "devops",
+    "llm",
+    "batch",
+    "orchestration",
+    "rust"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "autoclaw": "bin/autoclaw.js"
+  },
+  "files": [
+    "bin",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "os": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "optionalDependencies": {
+    "autoclaw-linux-x64": "2.0.0",
+    "autoclaw-linux-arm64": "2.0.0",
+    "autoclaw-darwin-x64": "2.0.0",
+    "autoclaw-darwin-arm64": "2.0.0",
+    "autoclaw-win32-x64": "2.0.0"
+  }
+}

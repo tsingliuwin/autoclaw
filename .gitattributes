@@ -4,3 +4,6 @@
 *.ttf binary
 *.otf binary
 *.ttc binary
+# Shell scripts keep LF endings on every platform: bash on Linux and macOS
+# cannot run a script with CRLF endings.
+*.sh text eol=lf

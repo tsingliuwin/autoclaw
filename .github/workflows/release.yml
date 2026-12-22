@@ -1,0 +1,162 @@
+name: Release
+
+# A tag `v<version>` builds the program for every platform, puts the
+# archives and their checksums on the GitHub release of that tag, and
+# publishes the npm packages (the `autoclaw` launcher and one package per
+# platform). Publishing needs the `NPM_TOKEN` secret, an automation token of
+# the npm account, in the `npm` environment.
+#
+# The archives are `autoclaw-<platform>.tar.gz` with the executable
+# `autoclaw` at the top, and `autoclaw-win32-x64.zip` with `autoclaw.exe`;
+# `install.sh` downloads the former. Each archive has a `.sha256` file next
+# to it.
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux: statically linked against musl, built in an Alpine
+          # container, so the same executable runs on any distribution.
+          # arm64 is built on an arm64 runner rather than emulated.
+          - target: x86_64-unknown-linux-musl
+            platform: linux-x64
+            os: ubuntu-latest
+            container: rust:1-alpine3.21
+          - target: aarch64-unknown-linux-musl
+            platform: linux-arm64
+            os: ubuntu-24.04-arm
+            container: rust:1-alpine3.21
+          - target: x86_64-pc-windows-msvc
+            platform: win32-x64
+            os: windows-latest
+          - target: x86_64-apple-darwin
+            platform: darwin-x64
+            os: macos-13
+          - target: aarch64-apple-darwin
+            platform: darwin-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+      # The container's tools come before the checkout, which needs Node.
+      - name: Alpine build tools
+        if: matrix.container
+        run: apk add --no-cache nodejs npm
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !matrix.container }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${VERSION#v}"
+          bin="target/${{ matrix.target }}/release"
+          mkdir -p out dist
+          if [ "$PLATFORM" = win32-x64 ]; then
+            cp "$bin/autoclaw.exe" dist/autoclaw.exe
+            powershell -NoProfile -Command "Compress-Archive -Path dist/autoclaw.exe -DestinationPath out/autoclaw-$PLATFORM.zip"
+            archive="out/autoclaw-$PLATFORM.zip"
+          else
+            cp "$bin/autoclaw" dist/autoclaw
+            (cd dist && tar -czf "../out/autoclaw-$PLATFORM.tar.gz" autoclaw)
+            archive="out/autoclaw-$PLATFORM.tar.gz"
+          fi
+          sha256sum "$archive" >"$archive.sha256"
+          # The npm package of this platform.
+          if [ "$PLATFORM" = win32-x64 ]; then
+            npm/pack.sh "$version" "$PLATFORM=dist/autoclaw.exe"
+          else
+            npm/pack.sh "$version" "$PLATFORM=dist/autoclaw"
+          fi
+          mv npm/dist/*.tgz out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    # Everything built: attach the archives and the checksums to the release.
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: release-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/autoclaw-*.tar.gz
+            release/autoclaw-*.tar.gz.sha256
+            release/autoclaw-*.zip
+            release/autoclaw-*.zip.sha256
+
+  npm:
+    # Publishes the platform packages first, then the launcher that depends
+    # on them. Both take their version from the tag.
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: release-*
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Version of the launcher and of the packages it depends on
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${VERSION#v}"
+          node - "$version" <<'EOF'
+          const fs = require('node:fs');
+          const file = 'npm/autoclaw/package.json';
+          const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const version = process.argv[2];
+          manifest.version = version;
+          for (const name of Object.keys(manifest.optionalDependencies)) {
+            manifest.optionalDependencies[name] = version;
+          }
+          fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
+          EOF
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -eu
+          for package in release/autoclaw-*-*.tgz; do
+            npm publish "$package" --access public
+          done
+          cd npm/autoclaw
+          npm pack --pack-destination ../../release >/dev/null
+          npm publish "../../release/autoclaw-$(node -p "require('./package.json').version").tgz" --access public

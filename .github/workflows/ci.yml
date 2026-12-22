@@ -7,8 +7,9 @@ on:
 
 jobs:
   rust:
-    # The Rust implementation: formatting, lints and tests on every platform
-    # the binary is released for.
+    # The Rust program: formatting, lints and tests on every platform the
+    # binary is released for, in the full build and in the minimal build
+    # without the rendering engine.
     strategy:
       fail-fast: false
       matrix:
@@ -21,10 +22,64 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo clippy --all-targets --no-default-features --locked -- -D warnings
+      - run: cargo test --no-default-features --locked
+
+  msrv:
+    # The minimal build keeps working with the oldest compiler the manifest
+    # promises (`rust-version`); the rendering engine needs a newer one.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --no-default-features --locked
+
+  docker:
+    # Both container images build and the program in them starts.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Full image (rendering engine and fonts)
+        uses: docker/build-push-action@v6
+        with:
+          tags: autoclaw:ci
+          load: true
+      - name: Minimal image (no rendering engine)
+        uses: docker/build-push-action@v6
+        with:
+          build-args: FEATURES=minimal
+          tags: autoclaw:ci-minimal
+          load: true
+      - name: The programs start
+        run: |
+          docker run --rm autoclaw:ci --version
+          docker run --rm autoclaw:ci-minimal --version
+          # Without a key the doctor reports the problem and exits 1.
+          docker run --rm autoclaw:ci-minimal doctor; test $? -eq 1
+      - name: Image sizes
+        run: docker images autoclaw --format '{{.Repository}}:{{.Tag}} {{.Size}}'
+
+  npm-launcher:
+    # The launcher of the npm package, on the platforms it is written for.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: npm/autoclaw
 
   test:
+    # The TypeScript program of 1.x, until it is removed.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,20 @@
+{
+  "name": "autoclaw-__PLATFORM__",
+  "version": "__VERSION__",
+  "description": "The AutoClaw executable for __PLATFORM__ (installed by the autoclaw package)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tsingliuwin/autoclaw.git"
+  },
+  "files": [
+    "autoclaw",
+    "autoclaw.exe"
+  ],
+  "os": [
+    "__OS__"
+  ],
+  "cpu": [
+    "__ARCH__"
+  ]
+}

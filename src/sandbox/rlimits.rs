@@ -5,9 +5,10 @@ use std::io;
 
 use super::ResourceLimits;
 
-#[cfg(target_os = "linux")]
+// glibc takes an enum for the resource; musl and the BSDs take an int.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 type RlimitResource = libc::__rlimit_resource_t;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 type RlimitResource = libc::c_int;
 
 /// `RLIMIT_NPROC` is not applied to root, so the process limit cannot be

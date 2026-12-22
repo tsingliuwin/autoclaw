@@ -252,37 +252,51 @@ mod tests {
         if unsafe { libc::getuid() } == 0 {
             return;
         }
-        let limit = process_limit(5).unwrap();
-        let status = unsafe {
-            match libc::fork() {
-                -1 => panic!("fork: {}", io::Error::last_os_error()),
-                0 => {
-                    let limit = libc::rlimit {
-                        rlim_cur: limit as libc::rlim_t,
-                        rlim_max: limit as libc::rlim_t,
-                    };
-                    // 2: the limit could not be applied, 1: no fork
-                    // under it, 0: the fork worked.
-                    let mut outcome = 2;
-                    if libc::setrlimit(libc::RLIMIT_NPROC, &limit) == 0 {
-                        outcome = match libc::fork() {
-                            0 => libc::_exit(0),
-                            -1 => 1,
-                            grandchild => {
-                                let _ = libc::waitpid(grandchild, std::ptr::null_mut(), 0);
-                                0
-                            }
-                        };
-                    }
-                    libc::_exit(outcome);
-                }
-                child => {
-                    let mut status = 0;
-                    let _ = libc::waitpid(child, &mut status, 0);
-                    libc::WEXITSTATUS(status)
-                }
+        // The limit counts every process of the user, and the other tests
+        // of this suite start processes of their own while this one runs.
+        // The allowance leaves room for them; a fork that still fails is
+        // retried once they have had time to finish.
+        let mut status = 0;
+        for _ in 0..20 {
+            status = unsafe { fork_under(process_limit(64).unwrap()) };
+            if status == 0 {
+                break;
             }
-        };
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
         assert_eq!(status, 0);
+    }
+
+    /// Starts a child with `limit` as its process limit and asks it to
+    /// fork once. 0: the fork worked, 1: refused under the limit, 2: the
+    /// limit could not be applied, 3: the child itself did not start.
+    #[cfg(target_os = "linux")]
+    unsafe fn fork_under(limit: u64) -> i32 {
+        match libc::fork() {
+            -1 => 3,
+            0 => {
+                let limit = libc::rlimit {
+                    rlim_cur: limit as libc::rlim_t,
+                    rlim_max: limit as libc::rlim_t,
+                };
+                let mut outcome = 2;
+                if libc::setrlimit(libc::RLIMIT_NPROC, &limit) == 0 {
+                    outcome = match libc::fork() {
+                        0 => libc::_exit(0),
+                        -1 => 1,
+                        grandchild => {
+                            let _ = libc::waitpid(grandchild, std::ptr::null_mut(), 0);
+                            0
+                        }
+                    };
+                }
+                libc::_exit(outcome);
+            }
+            child => {
+                let mut status = 0;
+                let _ = libc::waitpid(child, &mut status, 0);
+                libc::WEXITSTATUS(status)
+            }
+        }
     }
 }

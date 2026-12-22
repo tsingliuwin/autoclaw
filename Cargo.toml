@@ -50,6 +50,17 @@ tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { version = "1", features = ["test-util"] }
 
+# The batch integration tests interrupt the real executable: SIGTERM on
+# Unix, Ctrl+Break on Windows.
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+] }
+
 [features]
 default = ["render"]
 # `render` pulls in the Takumi rendering engine (HTML -> image / SVG /

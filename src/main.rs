@@ -1,6 +1,9 @@
-//! Entry point: command-line parsing, exit codes and Ctrl+C handling.
+//! Entry point: interrupt handling and exit codes. The command-line
+//! definitions live in `cli.rs`, the commands in their own modules.
 
 mod agent;
+mod batch;
+mod cli;
 mod config;
 mod llm;
 mod output;
@@ -18,7 +21,9 @@ use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use agent::{Agent, RunStatus};
-use clap::{Parser, Subcommand};
+use batch::BatchArgs;
+use clap::Parser;
+use cli::{Cli, Command};
 use config::CliOptions;
 
 /// Exit code for a run interrupted by Ctrl+C. Interactive sessions exit 0;
@@ -29,71 +34,6 @@ static INTERRUPTED_EXIT_CODE: AtomicI32 = AtomicI32::new(0);
 /// Set by the batch runner while tasks are in flight.
 pub fn set_interrupted_exit_code(code: i32) {
     INTERRUPTED_EXIT_CODE.store(code, Ordering::SeqCst);
-}
-
-#[derive(Parser, Debug)]
-#[command(name = "autoclaw", version, about = "A lightweight AI agent CLI tool")]
-pub struct Cli {
-    /// Model to use
-    #[arg(short = 'm', long, global = true)]
-    pub model: Option<String>,
-
-    /// Use a provider preset (openai, deepseek, moonshot, dashscope, zhipu, ark, siliconflow, openrouter, ollama)
-    #[arg(short = 'P', long, global = true)]
-    pub provider: Option<String>,
-
-    /// Exit after processing the initial query (Headless mode)
-    #[arg(short = 'n', long = "no-interactive", global = true)]
-    pub no_interactive: bool,
-
-    /// Auto-confirm all tool executions (e.g., shell commands)
-    #[arg(short = 'y', long, global = true)]
-    pub yes: bool,
-
-    /// Let -y run clearly destructive commands (rm -rf, format, shutdown, ...) without the safety block
-    #[arg(long, global = true)]
-    pub allow_dangerous: bool,
-
-    /// Emit NDJSON events on stdout (for orchestrators; use with -n)
-    #[arg(long, global = true)]
-    pub json: bool,
-
-    /// The task to run
-    #[arg(value_name = "query")]
-    pub query: Vec<String>,
-
-    #[command(subcommand)]
-    pub command: Option<Command>,
-}
-
-#[derive(Subcommand, Debug)]
-pub enum Command {
-    /// Start the AI agent (default)
-    Chat {
-        /// The task to run
-        #[arg(value_name = "query")]
-        query: Vec<String>,
-    },
-}
-
-impl Cli {
-    fn options(&self) -> CliOptions {
-        CliOptions {
-            model: self.model.clone(),
-            provider: self.provider.clone(),
-            interactive: !self.no_interactive,
-            yes: self.yes,
-            allow_dangerous: self.allow_dangerous,
-            json: self.json,
-        }
-    }
-
-    fn query(&self) -> String {
-        match &self.command {
-            Some(Command::Chat { query }) => query.join(" "),
-            None => self.query.join(" "),
-        }
-    }
 }
 
 #[tokio::main]
@@ -108,9 +48,10 @@ async fn main() {
         std::process::exit(code);
     }
     let cli = Cli::parse();
+    let options = cli.options();
     let code = tokio::select! {
-        code = dispatch(cli) => code,
-        _ = tokio::signal::ctrl_c() => {
+        code = dispatch(cli, options) => code,
+        _ = interrupted() => {
             println!("{}", ui::cyan("\n\nGoodbye! (Interrupted)"));
             INTERRUPTED_EXIT_CODE.load(Ordering::SeqCst)
         }
@@ -119,9 +60,62 @@ async fn main() {
     std::process::exit(code);
 }
 
-async fn dispatch(cli: Cli) -> i32 {
-    let query = cli.query();
-    run_chat(&query, cli.options()).await
+/// Resolves on the first interrupt the user or an orchestrator can send:
+/// Ctrl+C everywhere, SIGTERM on Unix (what a container stop, a cluster
+/// eviction or `kill` sends) and Ctrl+Break on Windows.
+async fn interrupted() {
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("installing the SIGTERM handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(windows)]
+    {
+        // Without a Ctrl+Break listener (it cannot always be installed)
+        // Ctrl+C alone ends the wait.
+        let mut ctrl_break = tokio::signal::windows::ctrl_break().ok();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = async {
+                match ctrl_break.as_mut() {
+                    Some(signal) => {
+                        signal.recv().await;
+                    }
+                    None => std::future::pending::<()>().await,
+                }
+            } => {}
+        }
+    }
+}
+
+async fn dispatch(cli: Cli, options: CliOptions) -> i32 {
+    match cli.command {
+        Some(Command::Batch {
+            manifest,
+            output,
+            fail_fast,
+            resume,
+            concurrency,
+        }) => {
+            batch::run_command(
+                BatchArgs {
+                    manifest,
+                    output,
+                    fail_fast,
+                    resume,
+                    concurrency,
+                },
+                options,
+            )
+            .await
+        }
+        _ => run_chat(&cli.query(), options).await,
+    }
 }
 
 /// The default `chat` command: one task in headless mode, a conversation
@@ -221,34 +215,5 @@ async fn chat_loop(agent: &mut Agent) -> i32 {
             continue;
         }
         agent.chat(input).await;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn global_options_parse_before_or_after_the_query() {
-        let cli =
-            Cli::try_parse_from(["autoclaw", "-n", "-y", "--json", "do", "the task"]).unwrap();
-        assert!(cli.no_interactive && cli.yes && cli.json);
-        assert_eq!(cli.query(), "do the task");
-        assert!(!cli.options().interactive);
-
-        let cli = Cli::try_parse_from(["autoclaw", "chat", "-n", "summarize", "this"]).unwrap();
-        assert!(matches!(cli.command, Some(Command::Chat { .. })));
-        assert_eq!(cli.query(), "summarize this");
-
-        let cli = Cli::try_parse_from(["autoclaw", "-m", "gpt-4o", "-P", "deepseek"]).unwrap();
-        assert_eq!(cli.model.as_deref(), Some("gpt-4o"));
-        assert_eq!(cli.provider.as_deref(), Some("deepseek"));
-        assert!(cli.options().interactive);
-    }
-
-    #[test]
-    fn unknown_options_and_short_missing_values_are_rejected() {
-        assert!(Cli::try_parse_from(["autoclaw", "--nope"]).is_err());
-        assert!(Cli::try_parse_from(["autoclaw", "-m"]).is_err());
     }
 }

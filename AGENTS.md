@@ -6,14 +6,16 @@ Guidance for AI coding agents (and humans) working in this repository.
 
 AutoClaw 2.0 is being rewritten in Rust on the `rust-rewrite` branch. Until the rewrite is finished and merged, the TypeScript sources and the sections below describe the released 1.x program.
 
-- The Rust program lives next to the old one: `Cargo.toml` plus `src/*.rs` (`agent.rs`, `config.rs`, `llm.rs`, `output.rs`, `providers.rs`, `retry.rs`, `shell.rs`, `ui.rs`, `tools/`). Each file's header comment says what it owns.
+- The Rust program lives next to the old one: `Cargo.toml` plus `src/*.rs` (`agent.rs`, `batch.rs`, `cli.rs`, `config.rs`, `llm.rs`, `output.rs`, `providers.rs`, `retry.rs`, `shell.rs`, `ui.rs`, `tools/`). Each file's header comment says what it owns. The command-line definitions are in `cli.rs`; `main.rs` only routes commands and handles interrupts.
 - Before committing on this branch, run `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`. `cargo test --no-default-features` is the build without the rendering engine.
+- Batch mode (`batch.rs`) is built on `run_batch`, which is generic over the task runner: the worker pool, fail-fast and resume are tested with a fake runner, and `tests/batch_cli.rs` runs the real executable against a mock model endpoint that the test starts on the loopback interface (standard library only). The mock holds an answer until a given number of requests have arrived, so the parallelism test does not depend on how fast the machine is.
+- Ctrl+C, SIGTERM (Unix) and Ctrl+Break (Windows) all end the run the same way: "Goodbye! (Interrupted)" and, while a batch is in flight, exit code 130. `tests/batch_cli.rs` sends that signal to the real executable; on Windows it needs a console and is skipped without one.
 - The sandbox is `src/sandbox/` with one backend per platform, each measured by running real confined commands:
   - Linux (`linux.rs`): Landlock for the filesystem, a hand-written seccomp filter for the network and dangerous syscalls, resource limits; kernels without Landlock fall back to bubblewrap.
   - Windows (`windows.rs`): AutoClaw re-runs its own executable with `--autoclaw-sandbox` as a helper, which starts the command with a low-integrity token inside a Job Object. The token cannot restrict network access, so `sandboxNet: false` is refused. MSYS programs such as Git Bash do not run at low integrity, so sandboxed commands run in PowerShell or cmd. `workspace-write` labels the workspace and `~/.autoclaw/tmp` as Low integrity.
   - macOS (`macos.rs`): `sandbox-exec` plus resource limits. This backend has only been type-checked; no macOS machine has run it yet.
 - `maxProcesses` on Linux is a limit on everything the user runs: the kernel is asked what it already charges the user and the allowance is added on top. It is refused for root, whom the kernel does not limit.
-- Tests: the Linux sandbox tests run this test binary's own tests as the confined workload (`sandbox::workload`); the Windows tests start the real executable's helper (`tests/sandbox_windows.rs`).
+- Tests: the Linux sandbox tests run this test binary's own workloads as the confined command (`sandbox::workload`, started as `<test binary> --exact <name> --ignored --nocapture`); the Windows tests start the real executable's helper (`tests/sandbox_windows.rs`). The workloads are ignored tests: in a normal run they must not execute, because `start_100_children` puts a hundred processes of the user on the machine in the middle of the suite, and the Linux process-limit tests measure exactly that count.
 - Settings added by the rewrite: `sandboxNet` (default `true`), `maxMemoryMb`, `maxCpuSeconds`, `maxProcesses` (`0` or missing means unlimited).
 
 ## Project Overview

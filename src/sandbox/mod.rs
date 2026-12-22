@@ -405,17 +405,23 @@ mod tests {
 }
 
 /// Workloads for the sandbox tests, on every platform. A sandboxed command
-/// runs one of them as `<test binary> --exact <name> --nocapture`, which is
-/// how the tests learn what a confined process can do without depending on
-/// external tools.
+/// runs one of them as `<test binary> --exact <name> --ignored --nocapture`,
+/// which is how the tests learn what a confined process can do without
+/// depending on external tools.
+///
+/// They are ignored in a normal test run. `start_100_children` alone would
+/// otherwise put a hundred processes of this user on the machine in the
+/// middle of the suite, and the Linux process limit counts exactly those.
 #[cfg(test)]
 pub(crate) mod workload {
     #[test]
+    #[ignore = "a sandbox workload: the sandbox tests run it with --ignored"]
     fn allocate_100_mib() {
         allocate(100);
     }
 
     #[test]
+    #[ignore = "a sandbox workload: the sandbox tests run it with --ignored"]
     fn allocate_300_mib() {
         allocate(300);
     }
@@ -428,6 +434,7 @@ pub(crate) mod workload {
 
     #[cfg(unix)]
     #[test]
+    #[ignore = "a sandbox workload: the sandbox tests run it with --ignored"]
     fn open_inet_socket() {
         let result = unsafe {
             let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
@@ -446,6 +453,7 @@ pub(crate) mod workload {
 
     #[cfg(target_os = "linux")]
     #[test]
+    #[ignore = "a sandbox workload: the sandbox tests run it with --ignored"]
     fn create_user_namespace() {
         let result = unsafe {
             if libc::syscall(libc::SYS_unshare, libc::CLONE_NEWUSER) == 0 {
@@ -464,6 +472,7 @@ pub(crate) mod workload {
     /// go, so they are all alive at once.
     #[cfg(target_os = "linux")]
     #[test]
+    #[ignore = "a sandbox workload: the sandbox tests run it with --ignored"]
     fn start_100_children() {
         use std::process::{Command, Stdio};
         let mut started = 0;

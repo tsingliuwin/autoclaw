@@ -490,11 +490,12 @@ mod confined {
         config
     }
 
-    /// Runs one of this test binary's tests as the sandboxed command.
+    /// Runs one of this test binary's sandbox workloads as the sandboxed
+    /// command. They are ignored tests, so the switch selects them.
     fn workload(name: &str) -> String {
         let exe = std::env::current_exe().unwrap();
         format!(
-            "'{}' --exact sandbox::workload::{name} --nocapture",
+            "'{}' --exact sandbox::workload::{name} --ignored --nocapture",
             exe.display()
         )
     }

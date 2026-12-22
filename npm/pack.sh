@@ -46,6 +46,11 @@ for pair in "$@"; do
   name="autoclaw-$platform"
   package="$dist/$name"
   mkdir -p "$package"
+  # The licence of the program and, for the built-in Geist font, the notice
+  # and the licence text; both must travel with the executable.
+  cp "$here/../LICENSE" "$package/LICENSE"
+  cp "$here/../THIRD_PARTY_LICENSES.md" "$package/THIRD_PARTY_LICENSES.md"
+  cp "$here/../assets/fonts/LICENSE-Geist.txt" "$package/LICENSE-Geist.txt"
   sed -e "s/__PLATFORM__/$platform/g" \
       -e "s/__OS__/$os/g" \
       -e "s/__ARCH__/$arch/g" \

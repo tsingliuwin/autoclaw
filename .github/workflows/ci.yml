@@ -78,15 +78,3 @@ jobs:
       - run: npm test
         working-directory: npm/autoclaw
 
-  test:
-    # The TypeScript program of 1.x, until it is removed.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm test

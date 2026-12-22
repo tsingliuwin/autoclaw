@@ -34,7 +34,9 @@
   },
   "files": [
     "bin",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.md"
   ],
   "scripts": {
     "test": "node --test"

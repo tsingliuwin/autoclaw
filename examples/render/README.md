@@ -2,10 +2,11 @@
 
 Runnable examples for AutoClaw's deterministic rendering tools. Each case pairs a real-world scenario with the exact template the agent writes, plus the rendered output committed next to it.
 
-Reproduce everything after `npm run build`:
+Reproduce everything with the program's own render command (the executable is taken from `PATH`, or from the `autoclaw` environment variable):
 
 ```bash
-node examples/render/run.mjs
+sh examples/render/run.sh
+autoclaw=target/release/autoclaw sh examples/render/run.sh   # a local build
 ```
 
 > Templates use the `tw` attribute for Tailwind v4 utilities (the `class` attribute only matches regular CSS selectors), and rely on auto-detected system fonts — install `font-noto-cjk` (Alpine) or `fonts-noto-cjk` (Debian) in containers for CJK text.

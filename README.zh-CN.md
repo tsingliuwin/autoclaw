@@ -21,27 +21,30 @@ AutoClaw 是一款针对 **“无界面系统” (Headless Systems)** 的高稳�
 
 相比于 OpenClaw 等需要“看屏幕”的 Agent（如视觉解析），AutoClaw 采用纯指令驱动，具有更强的**工程化**属性、更高的**稳定性**，以及极易**规模化**的特点。它专为在各种复杂环境中执行确定性的自动化任务而设计——无论是本地服务器、CI/CD 流水线，还是成千上万个容器节点。
 
+从 2.0 版起，AutoClaw 是一个用 Rust 编写的独立可执行文件：跑一批 200 个任务只占约 **10–20 MB** 内存（TypeScript 写的 1.x 约需 175 MB），过去只能跑十来个 agent 的机器现在可以跑几百个。
+
 ## 为什么选择 AutoClaw?
 
-- 🐳 **Docker 友好**: 专为容器化环境设计，无 GUI 依赖，极致轻量（Node.js/Alpine 友好）。
+- 🐳 **Docker 友好**: 专为容器化环境设计，无 GUI 依赖。镜像就是 Alpine 上的一个可执行文件：不含渲染引擎 18 MB，含渲染引擎和中文字体 138 MB。
 - 🚀 **更强工程化 (Better Engineering)**: 并非依赖不稳定的视觉识别，而是通过系统 API 和 Shell 指令精准操作，确保任务执行的确定性。
 - 🛡️ **高稳定性 (Superior Stability)**: 摆脱了图形界面渲染、屏幕分辨率、网络延迟对视觉识别的影响，即便在极端的 Headless 环境下也能稳定运行。
 - 📈 **易于规模化 (Massive Scalability)**: 低资源占用使得你可以同时编排成千上万个 Agent 实例（如在 Kubernetes 集群中），实现真正的自动化蜂群。
+- 🔒 **原生沙箱**: 在 Linux、Windows 和 macOS 上都可以把命令限制在工作区内、禁止联网，并限定内存、CPU 和进程数。
 - 🔌 **集群就绪 (Swarm Ready)**: 无状态设计，支持通过 K8s、Docker Swarm 或简单的 Shell 脚本进行大规模调度。
 - 🧩 **可扩展集成**: 内置支持网页搜索 (Tavily)、邮件发送 (SMTP) 以及通知钩子 (飞书、钉钉、企业微信)。
 
 ## 特性
 
-- 📜 **无头执行 (Headless Execution)**: 无需图形界面，纯终端运行。核心流程仅依赖 Shell 与文件操作；可选的网页工具在无头 Chromium 中运行。
+- 📜 **无头执行 (Headless Execution)**: 无需图形界面，纯终端运行。核心流程仅依赖 Shell 与文件操作；读网页不需要浏览器。
 - 🤖 **非交互模式**: 支持自动化标志（`-y`, `--no-interactive`），完美适配零干预的自动化流程。
 - 📂 **全方位控制 (Universal Control)**: 从基础的文件 I/O 到复杂的系统管理。
 - 🐝 **批处理模式**: 交给它一份 JSONL 清单,每个任务在全新的隔离 Agent 中执行——支持并发、`--resume` 断点续跑与增量落盘,适合长时间的无人值守运行。
-- 📦 **技能**: 可移植的 `SKILL.md` 能力包(内置三个),把说明、脚本与模板打包在一起。
+- 📦 **技能**: 可移植的 `SKILL.md` 能力包(内置三个，已嵌入可执行文件),把说明、脚本与模板打包在一起。
 - 🖥️ **后台进程**: 后台启动长期命令(开发服务器、watcher)并轮询输出,不阻塞任务运行;闸门与前台 shell 命令完全一致。
-- 🛡️ **安全护栏**: 确认闸、破坏性命令闸、凭据文件防线、步数上限、墙钟超时与 API 重试——为没有人看着的机器而设计。
+- 🛡️ **安全护栏**: 确认闸、破坏性命令闸、凭据文件防线、带资源上限的沙箱、步数上限、墙钟超时与 API 重试——为没有人看着的机器而设计。
 - 🧠 **上下文感知 (Context Aware)**: 提供精确的操作系统与时间上下文，正确处理"今天"、"下周一"等相对时间。
 - 🌐 **网页搜索**: 集成 Tavily，支持实时信息检索。
-- 🌍 **网页阅读与截图**: 提取文章正文、截取页面图片（需先执行 `npx playwright install chromium`）。
+- 🌍 **网页阅读与截图**: `read_website` 直接下载网页并提取正文，不需要浏览器，任何容器里都能用。`take_screenshot` 把页面交给 [`agent-browser`](https://agent-browser.dev)（Vercel 开源的、面向 agent 的浏览器工具）处理，需要另外安装。
 - 🎨 **图像生成**: 通过任意 OpenAI 兼容的图像接口生成图片（兼容 DALL-E）。
 - 🖼️ **确定性图像渲染** (`render_image`): HTML + Tailwind 模板直接渲染为 PNG/JPEG/WebP/SVG,并支持动图(由 CSS `@keyframes` 采样的动画 WebP/GIF/APNG)。完全离线、无浏览器、毫秒级渲染——适合 OG 分享卡、横幅、徽章、数据卡片等对文字与排版精度有要求的场景。
 - 📄 **PDF 渲染** (`render_pdf`): HTML 模板直接渲染为分页 PDF，文字可选中、页眉页脚逐页重复、支持页码计数。完全离线、无浏览器——适合发票、报表、证书等结构化文档。
@@ -49,21 +52,25 @@ AutoClaw 是一款针对 **“无界面系统” (Headless Systems)** 的高稳�
 - 📧 **通讯能力**: 自动发送电子邮件并将通知推送至聊天群组。
 
 ## 技术栈
-- **运行时**: Node.js
-- **语言**: TypeScript
-- **框架**: Commander.js
-- **UI**: Inquirer (交互), Chalk (样式), Ora (加载动画)
-- **AI**: OpenAI SDK（任意 OpenAI 兼容端点：DeepSeek、Kimi、Qwen、GLM、Ollama 等）
-- **网页工具**: Playwright（无头 Chromium，用于 `read_website` / `take_screenshot`）
-- **渲染引擎**: Takumi（Rust 引擎，经原生绑定驱动 `render_image` / `render_pdf`，无需浏览器）
+- **语言**: Rust（单个可执行文件，无需安装任何运行时）
+- **运行时**: Tokio 异步 I/O；一个进程跑完整个批次
+- **模型**: 任意 OpenAI 兼容的 HTTPS 端点（DeepSeek、Kimi、Qwen、GLM、Ollama 等）
+- **网页工具**: `dom_smoothie`（Readability 的 Rust 移植）用于 `read_website`；`agent-browser` 用于 `take_screenshot`
+- **渲染引擎**: Rust 版 [Takumi](https://github.com/WeTopUI/takumi)——驱动 `render_image` / `render_pdf` 和 `autoclaw render` 命令，无需浏览器
+- **邮件**: `lettre`（SMTP，支持 STARTTLS 或隐式 TLS）
 
 ## 安装
 
 ### 用户安装
-通过 npm 全局安装：
+通过 npm 全局安装——安装包会带上与你平台对应的可执行文件（Linux、macOS、Windows，x64 或 arm64）；Node 只在安装时用到：
 ```bash
 npm install -g autoclaw
 ```
+在 Linux 和 macOS 上也可以直接下载某个发行版的可执行文件（脚本会校验压缩包的 SHA-256，并安装到 `~/.local/bin`）：
+```bash
+curl -fsSL https://raw.githubusercontent.com/tsingliuwin/autoclaw/main/install.sh | sh
+```
+Windows 上可以运行仓库里的 `install.bat`，它会代你执行 npm 安装。发行包在 [releases 页面](https://github.com/tsingliuwin/autoclaw/releases)。
 
 ### 开发安装
 1.  克隆仓库：
@@ -71,17 +78,14 @@ npm install -g autoclaw
     git clone https://github.com/tsingliuwin/autoclaw.git
     cd autoclaw
     ```
-2.  安装依赖：
+2.  构建（需要 Rust 1.88 或更新的版本；渲染引擎需要较新的稳定版编译器）：
     ```bash
-    npm install
+    cargo build --release
     ```
-3.  构建项目：
+    可执行文件在 `target/release/autoclaw`。`cargo build --release --no-default-features` 不带渲染引擎，也就不需要较新的编译器。
+3.  运行测试——不需要网络、API 密钥或模型：
     ```bash
-    npm run build
-    ```
-4.  全局链接 (可选)：
-    ```bash
-    npm link
+    cargo test
     ```
 
 ## 快速上手
@@ -90,6 +94,7 @@ npm install -g autoclaw
     ```bash
     autoclaw setup
     ```
+    向导需要可交互的终端。在 Windows 上请在 cmd、PowerShell 或 Windows Terminal 里运行（不要在 Git Bash 里运行，提示程序读不到它的终端）；没有终端时它会说明原因并指出可以手动编辑的配置文件。
 2.  **运行**: 在交互模式下启动 Agent。
     ```bash
     autoclaw
@@ -134,16 +139,28 @@ autoclaw batch tasks.jsonl -o out.jsonl --fail-fast
 autoclaw batch big.jsonl -y --resume        # 跳过结果文件中已完成的任务
 autoclaw batch big.jsonl -y -c 4            # 最多 4 个任务并行
 ```
-未执行的任务不会出现在结果文件里，所以 `--fail-fast` 之后接 `--resume` 就是天然的重试循环。Ctrl+C 中断批次时进程以退出码 `130` 结束，已完成的结果留在文件里供下次 `--resume` 使用。`-c 2` 及以上时，每任务的详细进度不再显示，stdout 只保留每任务一行摘要（工具自己打印的内容仍走 stderr），并发输出不再交错。
+未执行的任务不会出现在结果文件里，所以 `--fail-fast` 之后接 `--resume` 就是天然的重试循环。用 Ctrl+C（或 `SIGTERM`，Windows 上的 Ctrl+Break）中断批次时进程以退出码 `130` 结束，已完成的结果留在文件里供下次 `--resume` 使用。`-c 2` 及以上时，每任务的详细进度不再显示，stdout 只保留每任务一行摘要（工具自己打印的内容仍走 stderr），并发输出不再交错。
 
 由于模型端点就是一个普通的 `OPENAI_BASE_URL`,AutoClaw 还可以直接充当 agentic RL 框架（如 [Agent Lightning](https://github.com/microsoft/agent-lightning)）的 rollout harness：把该环境变量指向训练网关，每个 batch 任务即成为带完整工具的 rollout，双方都无需改一行代码。
 
 AutoClaw 同时会自动给提示词瘦身：可选工具（网页搜索、邮件、群通知、图像生成）只在凭据配置后才会注册进工具定义；长循环中较早的工具结果会被替换为短摘要。`~/.autoclaw/output/` 里的工具输出保留 7 天后自动清理，本地运行日志超过 2 MB 自动轮转——无人值守的蜂群不会慢慢撑满磁盘。
 
+### 资源占用
+在一台 16 核的 Windows 机器上，用即时应答的模拟模型实测，每批 200 个任务（内存为进程的峰值；用真实模型时耗时主要取决于模型的响应速度）：
+
+| 运行 | AutoClaw 2.0 (Rust) | AutoClaw 1.3.8 (Node) |
+| --- | --- | --- |
+| 一个无头任务 | 10.2 MB，0.13 s | 161.6 MB，1.96 s |
+| 200 个任务，`-c 1` | 10.8 MB，1.0 s | 175.5 MB，4.5 s |
+| 200 个任务，`-c 8` | 13.2 MB，0.5 s | 174.9 MB，3.1 s |
+| 200 个任务，`-c 32` | 21.2 MB，0.5 s | 175.0 MB，3.4 s |
+
+可执行文件约 10 MB（Linux 上的最小构建）或 24 MB（含渲染引擎）。
+
 ### 技能（可移植能力包）
 AutoClaw 支持 `SKILL.md` 技能包——与 WorkBuddy 技能商店相同的格式，一份技能包既能在 AutoClaw 内运行，也能发布到其它平台。system prompt 里每个技能只占一行清单；任务匹配时 agent 才去读取该技能的 `SKILL.md` 并照做，全程走普通的文件与 shell 工具。技能没有特权运行时：脚本与其它任何命令一样，都要经过确认闸、破坏性命令闸、沙箱与步数上限。
 
-作用域（同名后者遮蔽前者）：内置 `skills/`（随 npm 包发布）→ `~/.autoclaw/skills/` → `.autoclaw/skills/`。
+作用域（同名后者遮蔽前者）：内置技能（嵌入可执行文件，释放到 `~/.autoclaw/cache/skills/`）→ `~/.autoclaw/skills/` → `.autoclaw/skills/`。
 
 ```bash
 autoclaw skill list                     # 列出发现的技能(含作用域与版本)
@@ -155,7 +172,7 @@ autoclaw skill pack <目录>               # 打包为商店上传 zip(默认 <n
 
 安装兼容任意 SKILL.md 格式的第三方包：本地目录、本地 zip 或 https 下载地址均可。对第三方布局差异做了容错（SKILL.md 位于 zip 根部、普通文件夹、`skills/<name>/` 包装、macOS 的 `__MACOSX`/`.DS_Store` 垃圾文件），并且始终按技能 frontmatter 的 `name` 安装，保证发现与清单的一致性。
 
-内置三个技能，分层协作：[`code2media`](skills/code2media/SKILL.md)（代码转多媒体）是通用渲染引擎——独立 Node 脚本把任意 HTML 变成图片/SVG/分页 PDF/动图；[`poster-maker`](skills/poster-maker/SKILL.md)（海报生成器）与 [`invoice-maker`](skills/invoice-maker/SKILL.md)（发票生成器）是独立优化的场景技能，各自沉淀了平台尺寸表、票据版式规范与质量清单。同一个 zip 可直接发布到任何兼容 SKILL.md 的商店。技能与 batch 模式天然组合：清单里一行 `{"id":"inv-042","task":"用 invoice-maker 技能根据 orders-042.json 生成发票 invoices/042.pdf"}` 就能让一个隔离的 swarm worker 跑同一个技能。
+内置三个技能，分层协作：[`code2media`](skills/code2media/SKILL.md)（代码转多媒体）是通用渲染引擎——在 AutoClaw 里用内置的 `autoclaw render` 命令，在其它平台上用技能包自带的 Node 脚本，把任意 HTML 变成图片/SVG/分页 PDF/动图；[`poster-maker`](skills/poster-maker/SKILL.md)（海报生成器）与 [`invoice-maker`](skills/invoice-maker/SKILL.md)（发票生成器）是独立优化的场景技能，各自沉淀了平台尺寸表、票据版式规范与质量清单。同一个 zip 可直接发布到任何兼容 SKILL.md 的商店。技能与 batch 模式天然组合：清单里一行 `{"id":"inv-042","task":"用 invoice-maker 技能根据 orders-042.json 生成发票 invoices/042.pdf"}` 就能让一个隔离的 swarm worker 跑同一个技能。
 
 ### 实战配方
 
@@ -195,15 +212,23 @@ autoclaw "将 src/index.ts 重构为使用 ES 模块" -y
 - `--json`: 在 stdout 输出 NDJSON 事件流 (供编排器使用,配合 `-n`)。
 
 ### 诊断
-`autoclaw doctor` 无头完成全面自检,逐项打印 ✓/✗:配置文件、解析出的 provider/baseUrl/model、API key、真实连接测试、解析出的 shell、已注册工具、发现的技能(损坏/被跳过的技能目录会显示出来)、playwright 浏览器状态。退出 `0` = 就绪,`1` = 有关键项失败(会打印是哪项)。适合 CI 或新机器。
+`autoclaw doctor` 无头完成全面自检,逐项打印 ✓/✗:配置文件、解析出的 provider/baseUrl/model、API key、真实连接测试、解析出的 shell、已注册工具、发现的技能(损坏/被跳过的技能目录会显示出来)、截图所需的 `agent-browser` 是否已安装。退出 `0` = 就绪,`1` = 有关键项失败(会打印是哪项)。适合 CI 或新机器。
 
 ### 沙箱
-命令执行可通过 `config.sandbox` / `AUTOCLOW_SANDBOX` 加以约束(词汇借鉴自 DeepSeek Harness):
+命令执行可通过 `setting.json` 里的 `sandbox` 或 `AUTOCLOW_SANDBOX` 加以约束(词汇借鉴自 DeepSeek Harness):
 - `danger-full-access`(默认):命令不受约束地运行。
-- `workspace-write`:命令只能在当前工作目录和 `/tmp` 内写入。
+- `workspace-write`:命令只能在当前工作目录和 `~/.autoclaw/tmp` 内写入。
 - `read-only`:命令无法在任何位置写入。
 
-该策略同时作用于 `execute_shell_command` 与 `start_background_process`。后端:Linux 使用 bubblewrap(`apt install bubblewrap`),macOS 使用 `sandbox-exec`。**Windows 暂无后端**——非默认模式会"失败关闭"(直接拒绝命令并给出明确错误),而不是假装约束;在 Windows 上请暂用 `danger-full-access`。此词汇不约束读取与网络。
+该策略同时作用于 `execute_shell_command` 与 `start_background_process`，由操作系统自身来执行，不依赖任何外部程序：
+
+| 平台 | 约束方式 | 需要知道的 |
+| --- | --- | --- |
+| Linux | Landlock 约束文件系统（需要 5.13 或更新的内核；更老的内核上，装有 bubblewrap 时回退到它），seccomp 过滤器拦截联网和危险的系统调用，资源限制 | 进程数上限按该用户的全部进程计算，root 用户下拒绝执行 |
+| Windows | 命令以低完整性令牌在 Job Object 中运行，AutoClaw 退出时整棵进程树随之结束 | 无法禁止联网（`sandboxNet: false` 会被拒绝）；沙箱内的命令用 PowerShell 或 cmd 运行，因为 Git Bash 无法在低完整性下运行 |
+| macOS | `sandbox-exec` 加资源限制 | 这个后端只做过编译检查，还没有在 Mac 上实际运行过 |
+
+沙箱内命令的联网默认是允许的，可以用 `sandboxNet: false` 禁止。`maxMemoryMb`、`maxCpuSeconds` 和 `maxProcesses` 能让一个失控的任务在拖垮整台机器之前被终止（`0` 或不填表示不限）。沙箱能做什么、不能做什么见[安全声明](SAFETY.zh-CN.md)。
 
 ### Provider 预设
 AutoClaw 可对接任意 OpenAI 兼容端点。内置预设可自动填好 Base URL 和默认模型：
@@ -221,6 +246,7 @@ AutoClaw 使用层级配置系统。
 2.  **环境变量**: (`OPENAI_API_KEY`、`AUTOCLOW_*` 等；`.env` 文件只从 `~/.autoclaw/.env` 读取——项目目录下的 `.env` 不会被加载)
 3.  **项目配置**: (当前目录下的 `./.autoclaw/setting.json`)
 4.  **全局配置**: (`~/.autoclaw/setting.json`)
+5.  **Provider 预设**: 由 `-P`、`AUTOCLOW_PROVIDER` 或 `provider` 指定的服务商的 Base URL 和默认模型。
 
 ### 支持的配置键 (JSON)
 - `provider`: Provider 预设名 (如 `deepseek`)。
@@ -233,6 +259,8 @@ AutoClaw 使用层级配置系统。
 - `shellTimeout`: Shell 命令超时时间（毫秒）(默认: `120000`)。
 - `taskTimeoutMs`: 单任务整体墙钟超时（毫秒，默认关闭；会中断进行中的 API 调用并以 `timeout` 状态停止）。
 - `sandbox`: 约束 shell 命令（`read-only`、`workspace-write`、`danger-full-access`；默认 `danger-full-access`）。
+- `sandboxNet`: 沙箱内的命令是否可以联网（默认 `true`；Windows 上不能设为 `false`）。
+- `maxMemoryMb`、`maxCpuSeconds`、`maxProcesses`: 任务运行的每条命令的内存、CPU 时间和进程数上限（默认不限；见[沙箱](#沙箱)）。
 - `skillsEnabled`: 设为 `false` 关闭技能系统（默认开启）。
 - `shell`: 强制 `execute_shell_command` 使用的 shell (`bash`、`powershell`、`cmd`、`sh`；默认自动检测——Windows 上优先 Git Bash > PowerShell > cmd)。
 - `tavilyApiKey`: Tavily 网页搜索的 API 密钥。
@@ -244,7 +272,9 @@ AutoClaw 使用层级配置系统。
 ```json
 {
   "model": "gpt-5.6",
-  "baseUrl": "https://api.deepseek.com/v1"
+  "baseUrl": "https://api.deepseek.com/v1",
+  "sandbox": "workspace-write",
+  "sandboxNet": false
 }
 ```
 
@@ -260,11 +290,21 @@ AutoClaw 使用层级配置系统。
 - `AUTOCLOW_INCLUDE_USAGE`: 设为 `1`/`true` 时向 API 请求 token 用量（可选开启）。
 - `TAVILY_API_KEY`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`, `FEISHU_WEBHOOK`/`FEISHU_KEYWORD`, `DINGTALK_WEBHOOK`/`DINGTALK_KEYWORD`, `WECOM_WEBHOOK`/`WECOM_KEYWORD`: 工具凭据，可作为 setup 的替代方式。
 
+沙箱设置和资源上限只能写在配置文件里，没有对应的环境变量。
+
 ## 集成功能
 
 ### 网页搜索 (Tavily)
 如果您在设置中提供了 Tavily API 密钥，AutoClaw 可以搜索网页。
 - **示例**: "搜索最新的 Node.js 发布说明。"
+
+### 网页阅读
+`read_website` 下载网页后用 Rust 版 Readability 提取正文（标题和内容）；没有文章的页面返回页面上可见的文字。它不需要浏览器，并按网页自己声明的字符集解码。
+- **示例**: "阅读 https://example.com/article 并总结成三点。"
+
+### 截图
+`take_screenshot` 通过 [`agent-browser`](https://agent-browser.dev) 截取页面：先 `npm install -g agent-browser`，再运行 `agent-browser install` 下载浏览器。没有安装时，工具会说明安装方法。每次截图在独立的会话里进行（1280×720、两倍像素密度；除非另有要求截取整页），结束后关闭该会话。
+- **示例**: "截取 https://example.com 的屏幕截图并保存为 home.png。"
 
 ### 邮件 (SMTP)
 配置 SMTP 设置以允许 Agent 发送邮件。
@@ -279,7 +319,13 @@ AutoClaw 使用层级配置系统。
 - **示例**: "今天是几号？" 或 "提醒我下周一检查日志。"
 
 ### 确定性渲染 (Takumi)
-`render_image` 将 HTML 模板渲染为精确的图像——PNG、JPEG、WebP 或矢量 SVG——全程离线，不依赖浏览器或 AI 模型。`render_pdf` 将 HTML 模板渲染为分页 PDF，文字可选中，页眉/页脚逐页重复，并支持 `<span class="pageNumber">` / `<span class="totalPages">` 页码计数。模板样式支持内联 CSS、`<style>` 块，或通过 `tw` 属性使用 Tailwind v4 工具类（`<div tw="w-full h-full bg-blue-500">`）；普通 `class` 属性仅匹配常规 CSS 选择器。两个工具都会自动探测常见系统字体（含中日韩与 Emoji）；也可通过 `font_paths` 注册指定字体文件。
+`render_image` 将 HTML 模板渲染为精确的图像——PNG、JPEG、WebP 或矢量 SVG——全程离线，不依赖浏览器或 AI 模型。`render_pdf` 将 HTML 模板渲染为分页 PDF，文字可选中，页眉/页脚逐页重复，并支持 `<span class="pageNumber">` / `<span class="totalPages">` 页码计数。模板样式支持内联 CSS、`<style>` 块，或通过 `tw` 属性使用 Tailwind v4 工具类（`<div tw="w-full h-full bg-blue-500">`）；普通 `class` 属性仅匹配常规 CSS 选择器。两个工具都会自动探测常见系统字体（含中日韩文字），彩色 emoji 通过系统的 emoji 字体原生绘制；也可通过 `font_paths` 注册指定字体文件。
+
+同一引擎也以命令的形式提供：`autoclaw render`，参数与技能里的渲染脚本相同，脚本和 CI 流水线不需要 Node 就能渲染：
+```bash
+autoclaw render --html card.html --width 1200 --height 630 -o card.png
+autoclaw render --html report.html --pdf --title "周报" -o report.pdf
+```
 
 典型工作流——用自然语言描述任务，模板由 agent 自己编写：
 
@@ -307,28 +353,34 @@ EOF
 autoclaw batch render-jobs.jsonl -y -c 4
 ```
 
-选型提示:需要精确文字、排版与品牌一致性(卡片、横幅、徽章、文档)时用 `render_image` / `render_pdf`;艺术创作、照片类图像用 `generate_image`。模板中的 Emoji 默认从 Twemoji CDN 在线获取,完全离线的环境请让模板保持纯文本。
+选型提示:需要精确文字、排版与品牌一致性(卡片、横幅、徽章、文档)时用 `render_image` / `render_pdf`;艺术创作、照片类图像用 `generate_image`。渲染完全离线：字体来自本机（拉丁文字则来自内置在可执行文件里的一款小字体），不从网络获取。
 
-可运行案例与渲染效果预览:[examples/render](examples/render/README.zh-CN.md)(OG 分享卡、社媒海报、KPI 指标卡、周报 PDF、SVG 徽章、证书、动图、多页采购订单——`agent-run/` 下还有一次真实 agent 无头运行的产物)。同一能力也打包成了可移植的 [WorkBuddy 技能](skills/code2media/SKILL.md)(`code2media-skill-1.3.0.zip`):一个独立 Node 脚本,任何装有 Node >= 20.19 的机器都能把 HTML 渲染成图片/SVG/PDF/动图。
+可运行案例与渲染效果预览:[examples/render](examples/render/README.zh-CN.md)(OG 分享卡、社媒海报、KPI 指标卡、周报 PDF、SVG 徽章、证书、动图、多页采购订单——`agent-run/` 下还有一次真实 agent 无头运行的产物)。同一能力也打包成了可移植的 [WorkBuddy 技能](skills/code2media/SKILL.md),在任何机器上都能把 HTML 渲染成图片/SVG/PDF/动图：装有 AutoClaw 的机器用 `autoclaw render`，其它机器用技能包里的 Node 脚本。
 
 ## Docker 支持
 
 ### 构建与运行
-仓库自带多阶段构建的 `Dockerfile`（node:22-alpine，跳过浏览器下载保持镜像苗条）。容器内直接运行无头一次性任务，配合目录挂载操作当前目录：
+仓库的 `Dockerfile` 在 Alpine 容器里构建可执行文件，并以非特权用户在 Alpine 上运行它；内置技能就在可执行文件里。有两种变体：
+
 ```bash
-docker build -t autoclaw .
-docker run --rm -v "$PWD":/workspace -w /workspace -e OPENAI_API_KEY=sk-... autoclaw "检查磁盘使用情况并保存报告" -y -n
+docker build -t autoclaw .                               # 含渲染引擎和中文字体、emoji 字体：138 MB
+docker build --build-arg FEATURES=minimal -t autoclaw:minimal .   # 不含渲染引擎：18 MB
 ```
-注意：默认镜像中未内置浏览器，基于浏览器的工具（`read_website` / `take_screenshot`）不可用——它们会返回友好的安装提示，而不是报错崩溃。内置技能同样没有复制进镜像（它们随 npm 包分发）；要在容器里使用，请把仓库的 `skills/` 目录挂载到 `/app/skills`（在上面的命令里加上 `-v "$PWD/skills":/app/skills:ro`）。
 
-### 截图与渲染输出中的中文显示问题
-在 Docker 容器（尤其是 Alpine 或 Debian Slim）中运行时，网页截图中的中文可能会显示为方块（"豆腐块"）。表情符号（如 🔥）也可能显示为方块。`render_image` / `render_pdf` 输出中包含中日韩文字时同样受影响。
+容器内直接运行无头一次性任务，配合目录挂载操作当前目录：
 
-**解决方案:** 在容器中安装 CJK（中日韩）和 Emoji 字体。渲染工具会自动探测同一批字体路径，因此安装这些字体包可以同时修复截图与渲染输出的中文显示。
+```bash
+docker run --rm -v "$PWD":/work -w /work -e OPENAI_API_KEY=sk-... autoclaw:minimal "检查磁盘使用情况并保存报告" -y -n
+```
+
+程序以用户 `autoclaw`（uid 10001）运行，所以挂载的目录必须允许该用户写入。`read_website` 在两个镜像里都能用。`take_screenshot` 需要 `agent-browser` 和浏览器，它们不在镜像里（工具会说明安装方法）；需要在容器里截图的话，可以基于它再构建一个镜像，加上 `npm install -g agent-browser && agent-browser install`。构建时如果下载很慢，可以用 `--build-arg ALPINE_MIRROR=<地址>` 和 `--build-arg CRATES_MIRROR=<地址>` 指定镜像源。
+
+### 中文与表情符号的显示问题
+在没有中文或 emoji 字体的机器上，渲染出的图片和 PDF 里遇到中日韩文字或 emoji 时会显示为方块（"豆腐块"）。完整镜像已经带有 Noto Sans CJK 和 Noto Color Emoji；在自己的机器上或另外构建的镜像里，请安装它们：
 
 **Debian/Ubuntu:**
 ```bash
-apt-get update && apt-get install -y fonts-noto-cjk fonts-wqy-zenhei fonts-noto-color-emoji
+apt-get update && apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
 ```
 
 **Alpine Linux:**
@@ -349,6 +401,8 @@ MIT
 3.  提交您的更改 (`git commit -m 'Add some AmazingFeature'`)
 4.  推送至分支 (`git push origin feature/AmazingFeature`)
 5.  开启一个 Pull Request
+
+构建步骤、改动必须通过的检查和代码约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---
 GitHub: [https://github.com/tsingliuwin/autoclaw](https://github.com/tsingliuwin/autoclaw)

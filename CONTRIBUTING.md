@@ -4,15 +4,20 @@ Thank you for your interest in contributing to AutoClaw! We welcome contribution
 
 ## Getting Started
 
-1.  **Fork the repository**: Click the "Fork" button on GitHub.
+1.  **Fork the repository**: Click the "Fork" button on GitHub (or Gitee).
 2.  **Clone your fork**:
     ```bash
     git clone https://github.com/YOUR_USERNAME/autoclaw.git
     cd autoclaw
     ```
-3.  **Install dependencies**:
+3.  **Build and test**: AutoClaw is a Rust program with no other build
+    dependency. Rust 1.88 or newer builds everything except the rendering
+    engine; the engine (the `render` feature, on by default) needs a current
+    stable compiler.
     ```bash
-    npm install
+    cargo build            # the full program, with the rendering engine
+    cargo build --no-default-features   # the minimal build
+    cargo test             # no network, API key or model needed
     ```
 4.  **Create a branch**:
     ```bash
@@ -21,9 +26,11 @@ Thank you for your interest in contributing to AutoClaw! We welcome contribution
 
 ## Development Guidelines
 
-- **Code Style**: We use TypeScript. Please follow the existing code style (formatting, variable naming).
-- **Testing**: Before submitting a PR, please run `npm test` (Vitest) and `npm run build` to make sure the test suite passes and the code compiles. Keep external services (APIs, SMTP, browsers) mocked — the suite must pass without network access or API keys.
-- **Documentation**: `README.md` and `README.zh-CN.md` must describe what the code actually does. When behavior changes, update both (they mirror each other) and add an entry under `Unreleased` in `CHANGELOG.md`.
+- **Code style**: Run `cargo fmt --all` and `cargo clippy --all-targets -- -D warnings` before committing; both must be clean with and without the `render` feature (add `--no-default-features`). The module layout and the conventions of the rewrite are described in [AGENTS.md](AGENTS.md).
+- **Behaviour**: The commands, arguments, configuration keys, exit codes, tool names and result texts are the program's contract with the people and systems that use it. Keep them stable; when a change is deliberate, describe it under `Unreleased` in `CHANGELOG.md`.
+- **Dependencies**: AutoClaw is built to be small. Add a dependency only when the task needs it, and keep the minimal build (`--no-default-features`) in mind.
+- **Testing**: Every test must pass without network access or API keys. External services (model endpoints, HTTP servers, SMTP) are mocked by servers the test suite starts on the loopback interface; see `src/testsupport.rs` and the `tests/` directory for the pattern. A tool that launches a model-supplied command goes through the shared gates in `src/tools/core.rs`.
+- **Documentation**: `README.md` and `README.zh-CN.md` must describe what the code actually does. When behaviour changes, update both (they mirror each other), `SAFETY.md` / `SAFETY.zh-CN.md` when the safety story is concerned, and add an entry under `Unreleased` in `CHANGELOG.md`.
 - **Commit Messages**: Write clear, descriptive commit messages. Conventional Commits style (e.g., `feat: add new tool`, `fix: correct typo in README`) is appreciated but not enforced.
 
 ## Submitting a Pull Request
@@ -42,7 +49,7 @@ If you find a bug, please open an issue on GitHub with:
 - A clear description of the bug.
 - Steps to reproduce.
 - Expected behavior.
-- Screenshots or logs if applicable.
+- Logs if applicable (`~/.autoclaw/logs/runs.jsonl` records every run). Remove API keys and tokens before posting.
 
 ## Feature Requests
 

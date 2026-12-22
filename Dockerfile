@@ -70,8 +70,8 @@ RUN set -eu; \
     chown autoclaw:autoclaw /work
 COPY --from=build /usr/local/bin/autoclaw /usr/local/bin/autoclaw
 # The licence of the program and the notices for its third-party parts,
-# among them the built-in Geist font.
-COPY LICENSE THIRD_PARTY_LICENSES.md /usr/share/autoclaw/
+# among them the built-in Geist font, with the font's licence text.
+COPY LICENSE THIRD_PARTY_LICENSES.md assets/fonts/LICENSE-Geist.txt /usr/share/autoclaw/
 
 ENV HOME=/home/autoclaw
 USER autoclaw

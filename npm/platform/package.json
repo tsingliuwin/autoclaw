@@ -9,7 +9,10 @@
   },
   "files": [
     "autoclaw",
-    "autoclaw.exe"
+    "autoclaw.exe",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.md",
+    "LICENSE-Geist.txt"
   ],
   "os": [
     "__OS__"

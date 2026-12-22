@@ -2,10 +2,11 @@
 
 AutoClaw 确定性渲染工具的可运行案例集。每个案例 = 一个真实应用场景 + agent 实际使用的模板 + 已提交的渲染效果。
 
-跑通全部案例(需先 `npm run build`):
+用程序自带的 render 命令跑通全部案例(可执行文件默认取 `PATH` 里的 `autoclaw`,也可以用环境变量 `autoclaw` 指定):
 
 ```bash
-node examples/render/run.mjs
+sh examples/render/run.sh
+autoclaw=target/release/autoclaw sh examples/render/run.sh   # 本地构建的版本
 ```
 
 > 模板使用 `tw` 属性书写 Tailwind v4 工具类(普通 `class` 属性只匹配常规 CSS 选择器);文字依赖自动探测的系统字体——容器内渲染中文请安装 `font-noto-cjk`(Alpine)或 `fonts-noto-cjk`(Debian)。

@@ -73,11 +73,13 @@ jobs:
           mkdir -p out dist
           if [ "$PLATFORM" = win32-x64 ]; then
             cp "$bin/autoclaw.exe" dist/autoclaw.exe
-            powershell -NoProfile -Command "Compress-Archive -Path dist/autoclaw.exe -DestinationPath out/autoclaw-$PLATFORM.zip"
+            cp LICENSE THIRD_PARTY_LICENSES.md assets/fonts/LICENSE-Geist.txt dist/
+            powershell -NoProfile -Command "Compress-Archive -Path dist/* -DestinationPath out/autoclaw-$PLATFORM.zip"
             archive="out/autoclaw-$PLATFORM.zip"
           else
             cp "$bin/autoclaw" dist/autoclaw
-            (cd dist && tar -czf "../out/autoclaw-$PLATFORM.tar.gz" autoclaw)
+            cp LICENSE THIRD_PARTY_LICENSES.md assets/fonts/LICENSE-Geist.txt dist/
+            (cd dist && tar -czf "../out/autoclaw-$PLATFORM.tar.gz" autoclaw LICENSE THIRD_PARTY_LICENSES.md LICENSE-Geist.txt)
             archive="out/autoclaw-$PLATFORM.tar.gz"
           fi
           sha256sum "$archive" >"$archive.sha256"

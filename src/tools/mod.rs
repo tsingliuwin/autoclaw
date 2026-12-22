@@ -3,6 +3,7 @@
 //! back to the model.
 
 pub mod background;
+pub mod browser;
 pub mod core;
 pub mod email;
 pub mod image;
@@ -10,9 +11,11 @@ pub mod notify;
 pub mod prompt_optimizer;
 #[cfg(feature = "render")]
 pub mod render;
+pub mod screenshot;
 pub mod search;
 
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
 
 use serde_json::Value;
@@ -23,9 +26,6 @@ pub type HandlerFuture = Pin<Box<dyn Future<Output = String> + Send>>;
 pub type Handler = fn(Value, ToolEnv) -> HandlerFuture;
 
 pub struct ToolSpec {
-    /// Display name, e.g. "Shell Execution" (the doctor command lists it).
-    #[allow(dead_code)] // read once `autoclaw doctor` lands
-    pub module_name: &'static str,
     pub function_name: &'static str,
     /// The OpenAI tool definition, in registration order.
     pub definition: fn() -> Value,
@@ -42,7 +42,6 @@ pub struct ToolSpec {
 pub struct ToolEnv {
     pub config: AppConfig,
     /// Shared HTTP client for the tools that talk to the network.
-    #[allow(dead_code)] // first used by the web and notification tools
     pub http: reqwest::Client,
     /// Test seam: `None` asks the real stdin whether it is a terminal.
     pub stdin_is_tty: Option<bool>,
@@ -50,6 +49,22 @@ pub struct ToolEnv {
     pub confirm_answer: Option<bool>,
     /// Test seam: where `web_search` sends its query; `None` is Tavily.
     pub tavily_url: Option<String>,
+    /// How `take_screenshot` finds `agent-browser`.
+    pub agent_browser: BrowserCommand,
+}
+
+/// Where `take_screenshot` finds the `agent-browser` program. The
+/// last two variants are test seams.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Clone, Debug, Default)]
+pub enum BrowserCommand {
+    /// On PATH, the way the user installed it.
+    #[default]
+    Lookup,
+    /// This program instead; the tests run a fake that records its calls.
+    Program(PathBuf),
+    /// Behave as if the program is not installed.
+    Missing,
 }
 
 impl ToolEnv {
@@ -60,6 +75,17 @@ impl ToolEnv {
             stdin_is_tty: None,
             confirm_answer: None,
             tavily_url: None,
+            agent_browser: BrowserCommand::Lookup,
+        }
+    }
+
+    /// The program `take_screenshot` runs, or `None` when it is not
+    /// installed.
+    pub fn agent_browser_program(&self) -> Option<PathBuf> {
+        match &self.agent_browser {
+            BrowserCommand::Program(program) => Some(program.clone()),
+            BrowserCommand::Missing => None,
+            BrowserCommand::Lookup => screenshot::find_agent_browser(),
         }
     }
 
@@ -93,6 +119,8 @@ pub static REGISTRY: &[&ToolSpec] = &[
     &email::EMAIL_TOOL,
     &search::SEARCH_TOOL,
     &notify::NOTIFY_TOOL,
+    &browser::BROWSER_TOOL,
+    &screenshot::SCREENSHOT_TOOL,
     &image::IMAGE_TOOL,
     #[cfg(feature = "render")]
     &render::RENDER_IMAGE_TOOL,
@@ -111,7 +139,6 @@ pub fn tool_definitions(config: &AppConfig) -> Vec<Value> {
         .collect()
 }
 
-#[allow(dead_code)] // first used by tools with an availability rule
 pub fn unavailable_tools(config: &AppConfig) -> Vec<&'static str> {
     REGISTRY
         .iter()

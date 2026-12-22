@@ -313,7 +313,6 @@ fn shell_timeout_ms(config: &AppConfig) -> u64 {
 }
 
 pub static SHELL_TOOL: ToolSpec = ToolSpec {
-    module_name: "Shell Execution",
     function_name: "execute_shell_command",
     definition: || {
         json!({
@@ -398,7 +397,6 @@ async fn shell_handler(args: Value, env: ToolEnv) -> String {
 }
 
 pub static READ_FILE_TOOL: ToolSpec = ToolSpec {
-    module_name: "File Reader",
     function_name: "read_file",
     definition: || {
         json!({
@@ -460,7 +458,6 @@ async fn read_file_handler(args: Value, env: ToolEnv) -> String {
 }
 
 pub static WRITE_FILE_TOOL: ToolSpec = ToolSpec {
-    module_name: "File Writer",
     function_name: "write_file",
     definition: || {
         json!({
@@ -506,7 +503,6 @@ async fn write_file_handler(args: Value, env: ToolEnv) -> String {
 }
 
 pub static DATETIME_TOOL: ToolSpec = ToolSpec {
-    module_name: "Date & Time",
     function_name: "get_current_datetime",
     definition: || {
         json!({

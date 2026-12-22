@@ -44,7 +44,6 @@ const PLATFORMS: &[Platform] = &[
 ];
 
 pub static NOTIFY_TOOL: ToolSpec = ToolSpec {
-    module_name: "Group Bot Notification",
     function_name: "send_notification",
     definition: || {
         json!({

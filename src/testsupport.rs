@@ -185,8 +185,9 @@ impl Recorded {
     }
 }
 
-/// How a test answers one request: the status and the raw body.
-pub type Responder = dyn Fn(&Recorded) -> (u16, Vec<u8>) + Send + Sync;
+/// How [`MockHttp::start_with_type`] answers one request: the status, the
+/// content type and the raw body.
+pub type TypedAnswer = dyn Fn(&Recorded) -> (u16, &'static str, Vec<u8>) + Send + Sync;
 
 /// A minimal HTTP server for the tool tests: every request is answered by
 /// the responder and recorded for assertions, so no tool test needs the
@@ -199,14 +200,27 @@ pub struct MockHttp {
 }
 
 impl MockHttp {
+    /// Every answer has the content type `application/json`.
     pub async fn start(
         responder: impl Fn(&Recorded) -> (u16, Vec<u8>) + Send + Sync + 'static,
+    ) -> MockHttp {
+        MockHttp::start_with_type(move |recorded| {
+            let (status, body) = responder(recorded);
+            (status, "application/json", body)
+        })
+        .await
+    }
+
+    /// Like [`MockHttp::start`], with the content type of each answer
+    /// chosen by the responder.
+    pub async fn start_with_type(
+        responder: impl Fn(&Recorded) -> (u16, &'static str, Vec<u8>) + Send + Sync + 'static,
     ) -> MockHttp {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
         let state = Arc::new(Mutex::new(Vec::new()));
         let served = Arc::clone(&state);
-        let answer: Arc<Responder> = Arc::new(responder);
+        let answer: Arc<TypedAnswer> = Arc::new(responder);
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let served = Arc::clone(&served);
@@ -215,10 +229,10 @@ impl MockHttp {
                     let Some(recorded) = read_raw_request(&mut socket).await else {
                         return;
                     };
-                    let (status, body) = answer(&recorded);
+                    let (status, content_type, body) = answer(&recorded);
                     served.lock().await.push(recorded);
                     let head = format!(
-                        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 {status} X\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
                     let _ = socket.write_all(head.as_bytes()).await;

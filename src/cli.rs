@@ -50,6 +50,12 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Run the interactive setup wizard to configure API keys
+    Setup {
+        /// Save configuration to project-level (.autoclaw/setting.json)
+        #[arg(short = 'p', long)]
+        project: bool,
+    },
     /// Start the AI agent (default)
     Chat {
         /// The task to run
@@ -77,6 +83,8 @@ pub enum Command {
         #[command(subcommand)]
         action: SkillAction,
     },
+    /// Diagnose configuration and environment (headless)
+    Doctor,
     /// Render an HTML fragment file to an image, SVG, animation or PDF (the skills' render script, built in)
     #[cfg(feature = "render")]
     Render {
@@ -307,5 +315,23 @@ mod tests {
     fn batch_needs_a_manifest() {
         assert!(Cli::try_parse_from(["autoclaw", "batch"]).is_err());
         assert!(Cli::try_parse_from(["autoclaw", "batch", "a.jsonl", "b.jsonl"]).is_err());
+    }
+
+    #[test]
+    fn setup_and_doctor_take_no_further_arguments() {
+        let cli = Cli::try_parse_from(["autoclaw", "setup"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Setup { project: false })
+        ));
+        let cli = Cli::try_parse_from(["autoclaw", "setup", "-p"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Setup { project: true })
+        ));
+        let cli = Cli::try_parse_from(["autoclaw", "doctor"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Doctor)));
+        assert!(Cli::try_parse_from(["autoclaw", "doctor", "extra"]).is_err());
+        assert!(Cli::try_parse_from(["autoclaw", "setup", "extra"]).is_err());
     }
 }

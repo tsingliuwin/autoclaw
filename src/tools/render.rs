@@ -17,7 +17,6 @@ use crate::render::{
 const VALID_FORMATS: &[&str] = &["png", "jpeg", "webp", "svg"];
 
 pub static RENDER_IMAGE_TOOL: ToolSpec = ToolSpec {
-    module_name: "Image Renderer (Takumi)",
     function_name: "render_image",
     definition: render_image_definition,
     is_available: None,
@@ -25,7 +24,6 @@ pub static RENDER_IMAGE_TOOL: ToolSpec = ToolSpec {
 };
 
 pub static RENDER_PDF_TOOL: ToolSpec = ToolSpec {
-    module_name: "PDF Renderer (Takumi)",
     function_name: "render_pdf",
     definition: render_pdf_definition,
     is_available: None,

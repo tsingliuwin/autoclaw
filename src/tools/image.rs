@@ -16,7 +16,6 @@ const DALL_E_3_SIZES: &[&str] = &["1024x1024", "1024x1792", "1792x1024"];
 const DALL_E_2_SIZES: &[&str] = &["256x256", "512x512", "1024x1024"];
 
 pub static IMAGE_TOOL: ToolSpec = ToolSpec {
-    module_name: "Image Generation",
     function_name: "generate_image",
     definition: || {
         json!({

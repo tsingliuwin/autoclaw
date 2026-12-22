@@ -17,7 +17,6 @@ RULES:
 4. Return ONLY the optimized prompt. Do not add conversational filler.";
 
 pub static PROMPT_OPTIMIZER_TOOL: ToolSpec = ToolSpec {
-    module_name: "Prompt Optimizer",
     function_name: "optimize_prompt",
     definition: || {
         json!({

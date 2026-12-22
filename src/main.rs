@@ -5,6 +5,7 @@ mod agent;
 mod batch;
 mod cli;
 mod config;
+mod doctor;
 mod llm;
 mod output;
 mod providers;
@@ -14,6 +15,7 @@ mod render;
 mod render_cmd;
 mod retry;
 mod sandbox;
+mod setup;
 mod shell;
 mod skill_cmd;
 mod skills;
@@ -24,7 +26,8 @@ mod zip;
 #[cfg(test)]
 mod testsupport;
 
-use std::io::{BufRead, Write};
+use std::io::{BufRead, IsTerminal, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use agent::{Agent, RunStatus};
@@ -123,12 +126,45 @@ async fn dispatch(cli: Cli, options: CliOptions) -> i32 {
             .await
         }
         Some(Command::Skill { action }) => skill_cmd::run(action).await,
+        // Diagnosis reads the configuration and sends one prompt; the
+        // wizard writes the configuration. Neither needs an agent.
+        Some(Command::Doctor) => doctor::run(&options).await,
+        Some(Command::Setup { project }) => run_setup_command(project).await,
         // Rendering needs no model and reads no configuration.
         #[cfg(feature = "render")]
         Some(Command::Render { args }) => render_cmd::render(args),
         #[cfg(feature = "render")]
         Some(Command::RenderSeries { args }) => render_cmd::render_series(args),
         _ => run_chat(&query, options).await,
+    }
+}
+
+/// `autoclaw setup`: the wizard on this terminal.
+async fn run_setup_command(project: bool) -> i32 {
+    let paths = setup::setup_paths();
+    let mut prompter = setup::Terminal;
+    match setup::run_setup(&mut prompter, &paths, project, &reqwest::Client::new()).await {
+        Ok(_) => 0,
+        Err(setup::SetupError::Write(message)) => {
+            eprintln!("{}", ui::red(format!("Failed to write config: {message}")));
+            1
+        }
+        Err(setup::SetupError::Cancelled) => {
+            if std::io::stdin().is_terminal() {
+                println!("{}", ui::cyan("\nGoodbye!"));
+                0
+            } else {
+                // Nobody can answer the questions; say where the answers go.
+                eprintln!(
+                    "{}",
+                    ui::red(format!(
+                        "Setup needs an interactive terminal. Edit {} by hand instead.",
+                        paths.target_file(project).display()
+                    ))
+                );
+                1
+            }
+        }
     }
 }
 
@@ -141,9 +177,25 @@ async fn run_chat(query: &str, options: CliOptions) -> i32 {
     // Retention pruning runs once per process, before any agent starts.
     output::prune_run_artifacts(&config::autoclaw_dir());
 
-    let runtime = config::resolve_runtime(&options);
+    let mut runtime = config::resolve_runtime(&options);
     if runtime.api_key.is_empty() {
         println!("{}", ui::yellow("API Key not found."));
+        if options.interactive && std::io::stdin().is_terminal() {
+            let do_setup = tokio::task::spawn_blocking(|| {
+                inquire::Confirm::new("Would you like to run the setup wizard now?")
+                    .with_default(true)
+                    .prompt()
+                    .is_ok_and(|answer| answer)
+            })
+            .await
+            .unwrap_or(false);
+            if do_setup {
+                run_setup_command(false).await;
+                runtime = config::resolve_runtime(&options);
+            }
+        }
+    }
+    if runtime.api_key.is_empty() {
         eprintln!("{}", ui::red("API Key is required to proceed."));
         return 1;
     }
@@ -225,9 +277,48 @@ async fn chat_loop(agent: &mut Agent) -> i32 {
             println!("{}", ui::cyan("Goodbye!"));
             return 0;
         }
+        if normalized == "/view" {
+            match agent
+                .last_output_file
+                .as_deref()
+                .filter(|file| Path::new(file).exists())
+            {
+                Some(file) => show_in_pager(file).await,
+                None => println!("{}", ui::yellow("No tool output to view.")),
+            }
+            continue;
+        }
         if input.trim().is_empty() {
             continue;
         }
         agent.chat(input).await;
+    }
+}
+
+/// Opens the last saved tool output in a pager: `more` on Windows, the
+/// user's `$PAGER` or `less -R` elsewhere.
+async fn show_in_pager(file: &str) {
+    #[cfg(windows)]
+    let (program, arguments): (&str, Vec<&str>) = ("more", Vec::new());
+    #[cfg(not(windows))]
+    let (program, arguments): (String, Vec<&str>) = match std::env::var("PAGER") {
+        Ok(pager) if !pager.is_empty() => (pager, Vec::new()),
+        _ => ("less".to_string(), vec!["-R"]),
+    };
+    let mut command = tokio::process::Command::new(program);
+    command
+        .args(&arguments)
+        .arg(file)
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit());
+    match command.spawn() {
+        Ok(mut child) => {
+            let _ = child.wait().await;
+        }
+        Err(err) => {
+            eprintln!("{}", ui::red(format!("Failed to open pager: {err}")));
+            println!("{}", ui::dim(format!("You can manually view: {file}")));
+        }
     }
 }

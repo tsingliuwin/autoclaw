@@ -7,7 +7,6 @@ use super::{ToolEnv, ToolSpec};
 pub const TAVILY_SEARCH_URL: &str = "https://api.tavily.com/search";
 
 pub static SEARCH_TOOL: ToolSpec = ToolSpec {
-    module_name: "Web Search (Tavily)",
     function_name: "web_search",
     definition: || {
         json!({

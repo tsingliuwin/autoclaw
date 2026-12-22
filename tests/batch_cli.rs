@@ -148,6 +148,9 @@ fn serve(
     hold_until: Option<usize>,
     counters: &Counters,
 ) {
+    // On Windows an accepted socket keeps the listener's non-blocking
+    // mode: a read before the request arrived would fail instead of waiting.
+    let _ = stream.set_nonblocking(false);
     let Some(request) = read_request(&mut stream) else {
         return;
     };

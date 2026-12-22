@@ -29,6 +29,8 @@ miniz_oxide = "0.8"
 inquire = "0.7"
 # SMTP for send_email; TLS through rustls, no native library.
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+# Readability for read_website: the main text of a downloaded page, no browser.
+dom_smoothie = "0.20"
 takumi = { version = "2", features = ["from-html", "svg-backend"], optional = true }
 takumi-pdf = { version = "0.22", optional = true }
 

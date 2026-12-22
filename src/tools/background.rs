@@ -42,7 +42,6 @@ const RETENTION: Duration = Duration::from_secs(3600);
 const TAIL_BYTES: u64 = 4000;
 
 pub static START_BACKGROUND_TOOL: ToolSpec = ToolSpec {
-    module_name: "Background Process Starter",
     function_name: "start_background_process",
     definition: || {
         json!({
@@ -66,7 +65,6 @@ pub static START_BACKGROUND_TOOL: ToolSpec = ToolSpec {
 };
 
 pub static CHECK_BACKGROUND_TOOL: ToolSpec = ToolSpec {
-    module_name: "Background Process Checker",
     function_name: "check_background_process",
     definition: || {
         json!({
@@ -89,7 +87,6 @@ pub static CHECK_BACKGROUND_TOOL: ToolSpec = ToolSpec {
 };
 
 pub static STOP_BACKGROUND_TOOL: ToolSpec = ToolSpec {
-    module_name: "Background Process Stopper",
     function_name: "stop_background_process",
     definition: || {
         json!({

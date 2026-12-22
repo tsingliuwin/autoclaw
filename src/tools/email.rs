@@ -18,7 +18,6 @@ const DEFAULT_PORT: u16 = 587;
 const SUBMISSIONS_PORT: u16 = 465;
 
 pub static EMAIL_TOOL: ToolSpec = ToolSpec {
-    module_name: "Email Service",
     function_name: "send_email",
     definition: || {
         json!({

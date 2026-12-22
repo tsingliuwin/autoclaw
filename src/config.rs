@@ -21,6 +21,8 @@ pub struct Runtime {
     pub api_key: String,
     pub base_url: Option<String>,
     pub model: String,
+    /// The provider preset that was asked for by name, if any.
+    pub provider: Option<String>,
     pub config: AppConfig,
 }
 
@@ -192,6 +194,16 @@ impl AppConfig {
         self.values.insert(key.to_string(), value.into());
     }
 
+    /// Stores the value unless it is empty, in which case the key goes away.
+    pub fn set_non_empty(&mut self, key: &str, value: Option<String>) {
+        match value {
+            Some(value) if !value.is_empty() => self.set(key, value),
+            _ => {
+                self.values.remove(key);
+            }
+        }
+    }
+
     /// Every key of `other` wins over this config.
     pub fn merge_from(&mut self, other: &AppConfig) {
         for (key, value) in &other.values {
@@ -287,6 +299,7 @@ pub fn resolve_runtime(options: &CliOptions) -> Runtime {
         api_key,
         base_url,
         model,
+        provider: provider_name,
         config,
     }
 }

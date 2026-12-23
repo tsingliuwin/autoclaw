@@ -283,6 +283,9 @@ impl std::fmt::Debug for Launch {
 }
 
 /// The directory sandboxed commands may use as their temporary directory.
+/// The Linux and Windows backends give it to the command; the macOS profile
+/// allows the system's temporary directories instead.
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub fn scratch_dir() -> PathBuf {
     crate::config::autoclaw_dir().join("tmp")
 }

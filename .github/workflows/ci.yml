@@ -26,7 +26,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - name: Lint (full build)
-        # The script repeats a failed step's first finding as an annotation.
+        # The script ends a failed lint with an annotation of the output's
+        # last lines, which the run page shows without the log.
         shell: bash
         run: bash .github/scripts/clippy.sh --all-targets --locked -- -D warnings
       - run: cargo test --locked

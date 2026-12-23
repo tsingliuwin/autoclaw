@@ -13,6 +13,7 @@ type RlimitResource = libc::c_int;
 
 /// `RLIMIT_NPROC` is not applied to root, so the process limit cannot be
 /// enforced for that user.
+#[cfg(target_os = "linux")]
 pub const ROOT_EXEMPT_MESSAGE: &str = "Error: maxProcesses is set, but the kernel does not apply the process limit to root. Run AutoClaw as a regular user, or remove maxProcesses.";
 
 /// The `RLIMIT_NPROC` value that lets a command keep at most `allowance`

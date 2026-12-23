@@ -5,10 +5,13 @@
 # output. Annotations are shown on the run page without opening the log,
 # which needs a signed-in reader.
 #
-# GitHub drops an annotation without a word: one with a comma or a colon in
-# its title, a long one, and one whose line is not valid UTF-8 — a compiler
-# message with a box-drawing character cut in half makes one. So the text
-# is reduced to ASCII first and cut only after that, and stays short.
+# What GitHub does with them was tried on 23 December 2026, and is not
+# fully understood. Dropped without a word: a title with a comma or a
+# colon, an annotation of a few kilobytes, and — in every run tried — the
+# ones with an error's text, whether or not they held non-ASCII characters.
+# The one with the last lines was shown each time. So the annotations stay
+# short and are reduced to ASCII first, and the last lines are always
+# there; the step's log has the whole output in any case.
 #
 #   bash .github/scripts/clippy.sh --all-targets --locked -- -D warnings
 

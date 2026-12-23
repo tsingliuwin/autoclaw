@@ -29,6 +29,9 @@ pub enum ZipError {
     UnsupportedMethod(u16, String),
     /// An entry that cannot be inflated, or one larger than the limit.
     BadEntry(String),
+    /// The archive is sound, but a file of it cannot be written: the
+    /// system's message.
+    CannotWrite(String),
     /// An entry path that must not be written: what is wrong, and the path.
     Unsafe(&'static str, String),
     /// An archive too large for the format as this writer uses it.
@@ -49,6 +52,9 @@ impl fmt::Display for ZipError {
             ),
             ZipError::BadEntry(name) => {
                 write!(f, "corrupt zip archive (entry cannot be read: {name})")
+            }
+            ZipError::CannotWrite(message) => {
+                write!(f, "cannot create a file of the archive ({message})")
             }
             ZipError::Unsafe(what, path) => write!(f, "unsafe zip entry ({what}): {path}"),
             ZipError::TooLarge => write!(f, "zip archive exceeds the 4 GB format limit"),
@@ -281,9 +287,10 @@ pub fn extract_zip(bytes: &[u8], dest_dir: &Path) -> Result<Vec<PathBuf>, ZipErr
     let mut written = Vec::new();
     for (path, data) in files {
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|err| ZipError::BadEntry(err.to_string()))?;
+            std::fs::create_dir_all(parent)
+                .map_err(|err| ZipError::CannotWrite(err.to_string()))?;
         }
-        std::fs::write(&path, data).map_err(|err| ZipError::BadEntry(err.to_string()))?;
+        std::fs::write(&path, data).map_err(|err| ZipError::CannotWrite(err.to_string()))?;
         written.push(path);
     }
     Ok(written)
@@ -399,5 +406,20 @@ mod tests {
         assert!(err.to_string().contains("path traversal"), "{err}");
         // Nothing is written when the archive is rejected.
         assert!(!dir.path().join("skills").exists());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_written_is_not_a_corrupt_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = create_zip(&[entry("skills/demo/SKILL.md", b"ok")]).unwrap();
+        // A file where the destination should be: nothing can be created in it.
+        let blocker = dir.path().join("blocker");
+        std::fs::write(&blocker, b"").unwrap();
+        let err = extract_zip(&zip, &blocker).unwrap_err();
+        assert!(
+            err.to_string()
+                .starts_with("cannot create a file of the archive ("),
+            "{err}"
+        );
     }
 }

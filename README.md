@@ -371,6 +371,11 @@ The container runs headless one-shot tasks against the mounted directory:
 docker run --rm -v "$PWD":/work -w /work -e OPENAI_API_KEY=sk-... autoclaw:minimal "Check disk usage and save a report" -y -n
 ```
 
+Instead of environment variables, the configuration file of the host can be mounted read-only; the image gives its user an empty `~/.autoclaw`, so the file lands in a directory the user can write to (the built-in skills are unpacked next to it):
+```bash
+docker run --rm -v "$PWD":/work -w /work -v ~/.autoclaw/setting.json:/home/autoclaw/.autoclaw/setting.json:ro autoclaw:minimal "Check disk usage and save a report" -y -n
+```
+
 The program runs as user `autoclaw` (uid 10001), so the mounted directory must be writable by that user. `read_website` works in both images. `take_screenshot` needs `agent-browser` and a browser, which are not part of the images (the tool says how to install them); build a derived image with `npm install -g agent-browser && agent-browser install` if you need screenshots in a container. Where the downloads of the build are slow, `--build-arg ALPINE_MIRROR=<url>` and `--build-arg CRATES_MIRROR=<url>` name mirrors.
 
 ### Chinese Font Issues in Screenshots and Rendered Output

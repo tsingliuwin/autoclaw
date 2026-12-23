@@ -56,6 +56,10 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
 FROM alpine:${ALPINE}
 ARG FEATURES=render
 ARG ALPINE_MIRROR=
+# The user's ~/.autoclaw is created here, by the image: when a configuration
+# file is mounted into a directory that does not exist yet, Docker creates
+# that directory owned by root, and the user of the image could not
+# unpack the built-in skills into it.
 RUN set -eu; \
     if [ -n "$ALPINE_MIRROR" ]; then \
       sed -i "s#https://dl-cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; \
@@ -66,8 +70,8 @@ RUN set -eu; \
       minimal) ;; \
     esac; \
     adduser -D -u 10001 -h /home/autoclaw autoclaw; \
-    mkdir -p /work /usr/share/autoclaw; \
-    chown autoclaw:autoclaw /work
+    mkdir -p /work /usr/share/autoclaw /home/autoclaw/.autoclaw; \
+    chown autoclaw:autoclaw /work /home/autoclaw/.autoclaw
 COPY --from=build /usr/local/bin/autoclaw /usr/local/bin/autoclaw
 # The licence of the program and the notices for its third-party parts,
 # among them the built-in Geist font, with the font's licence text.

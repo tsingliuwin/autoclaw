@@ -373,6 +373,11 @@ docker build --build-arg FEATURES=minimal -t autoclaw:minimal .   # 不含渲染
 docker run --rm -v "$PWD":/work -w /work -e OPENAI_API_KEY=sk-... autoclaw:minimal "检查磁盘使用情况并保存报告" -y -n
 ```
 
+除了环境变量，也可以只读挂载主机上的配置文件；镜像已经为它的用户建好了空的 `~/.autoclaw`，所以文件会落在该用户可写的目录里（内置技能就解包在它旁边）：
+```bash
+docker run --rm -v "$PWD":/work -w /work -v ~/.autoclaw/setting.json:/home/autoclaw/.autoclaw/setting.json:ro autoclaw:minimal "检查磁盘使用情况并保存报告" -y -n
+```
+
 程序以用户 `autoclaw`（uid 10001）运行，所以挂载的目录必须允许该用户写入。`read_website` 在两个镜像里都能用。`take_screenshot` 需要 `agent-browser` 和浏览器，它们不在镜像里（工具会说明安装方法）；需要在容器里截图的话，可以基于它再构建一个镜像，加上 `npm install -g agent-browser && agent-browser install`。构建时如果下载很慢，可以用 `--build-arg ALPINE_MIRROR=<地址>` 和 `--build-arg CRATES_MIRROR=<地址>` 指定镜像源。
 
 ### 中文与表情符号的显示问题

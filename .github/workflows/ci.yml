@@ -55,11 +55,15 @@ jobs:
           tags: autoclaw:ci-minimal
           load: true
       - name: The programs start
+        # The step's shell runs with `-e`: a command that is expected to
+        # fail must not end the step before its exit code is checked.
         run: |
           docker run --rm autoclaw:ci --version
           docker run --rm autoclaw:ci-minimal --version
           # Without a key the doctor reports the problem and exits 1.
-          docker run --rm autoclaw:ci-minimal doctor; test $? -eq 1
+          status=0
+          docker run --rm autoclaw:ci-minimal doctor || status=$?
+          test "$status" -eq 1
       - name: Image sizes
         run: docker images autoclaw --format '{{.Repository}}:{{.Tag}} {{.Size}}'
 

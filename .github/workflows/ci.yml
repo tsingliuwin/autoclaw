@@ -9,11 +9,14 @@ jobs:
   rust:
     # The Rust program: formatting, lints and tests on every platform the
     # binary is released for, in the full build and in the minimal build
-    # without the rendering engine.
+    # without the rendering engine. The macOS runner is the Intel one:
+    # `macos-latest` is arm64, and on 23 December 2026 GitHub assigned no
+    # arm64 runner to this workflow twice ("not acquired by Runner of type
+    # hosted", a capacity constraint).
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

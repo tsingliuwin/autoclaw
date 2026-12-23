@@ -3,9 +3,12 @@
 # errors as workflow annotations: one per error (its message and the lines
 # after it, where its location is), then one with the last lines of the
 # output. Annotations are shown on the run page without opening the log,
-# which needs a signed-in reader. GitHub drops a long annotation (one of
-# 3000 bytes did not appear, one of 800 did), so they are kept small; a
-# title may contain neither a comma nor a colon.
+# which needs a signed-in reader.
+#
+# GitHub drops an annotation without a word: one with a comma or a colon in
+# its title, a long one, and one whose line is not valid UTF-8 — a compiler
+# message with a box-drawing character cut in half makes one. So the text
+# is reduced to ASCII first and cut only after that, and stays short.
 #
 #   bash .github/scripts/clippy.sh --all-targets --locked -- -D warnings
 
@@ -16,17 +19,16 @@ status=0
 cargo clippy "$@" > "$log" 2>&1 || status=$?
 cat "$log"
 if [ "$status" -ne 0 ]; then
-  # awk does the selecting: BSD grep on a macOS runner matched nothing.
-  awk '
+  tr -d '\200-\377' < "$log" | LC_ALL=C awk '
     function flush() { if (text != "") print "::error title=clippy::" text; text = "" }
     {
-      line = substr($0, 1, 140)
+      line = substr($0, 1, 160)
       gsub(/%/, "%25", line)
       n++
       last[n % 4] = line
     }
     # The summary lines ("could not compile") are left to the last lines.
-    /^error/ && !/could not compile/ { flush(); text = line; after = 3; next }
+    /^error/ && !/could not compile/ { flush(); text = line; after = 2; next }
     after > 0 && $0 != "" { after--; text = text "%0A" line }
     END {
       flush()
@@ -34,7 +36,7 @@ if [ "$status" -ne 0 ]; then
         if (i > 0) tail_text = tail_text (tail_text == "" ? "" : "%0A") last[i % 4]
       }
       if (tail_text != "") print "::error title=clippy last lines::" tail_text
-    }' "$log"
+    }'
 fi
 rm -f "$log"
 exit "$status"

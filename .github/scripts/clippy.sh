@@ -30,10 +30,10 @@ if [ "$status" -ne 0 ]; then
   grep -a -A 3 '^error' "$log" > "$errors"
   for piece in 1 2 3 4 5; do
     start=$(( (piece - 1) * 700 + 1 ))
-    tail -c +"$start" "$errors" | head -c 700 | annotate "clippy errors, part $piece"
+    tail -c +"$start" "$errors" | head -c 700 | annotate "clippy errors part $piece"
   done
   # Usually the line that names the crate and the number of errors.
-  tail -n 4 "$log" | head -c 800 | annotate "clippy, last lines"
+  tail -n 4 "$log" | head -c 800 | annotate "clippy last lines"
 fi
 rm -f "$log" "$errors"
 exit "$status"

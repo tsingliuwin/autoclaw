@@ -25,9 +25,14 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Lint (full build)
+        # The script repeats a failed step's first finding as an annotation.
+        shell: bash
+        run: bash .github/scripts/clippy.sh --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - run: cargo clippy --all-targets --no-default-features --locked -- -D warnings
+      - name: Lint (minimal build)
+        shell: bash
+        run: bash .github/scripts/clippy.sh --all-targets --no-default-features --locked -- -D warnings
       - run: cargo test --no-default-features --locked
 
   msrv:

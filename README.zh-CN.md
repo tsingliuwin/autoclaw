@@ -172,7 +172,7 @@ autoclaw skill pack <目录>               # 打包为商店上传 zip(默认 <n
 
 安装兼容任意 SKILL.md 格式的第三方包：本地目录、本地 zip 或 https 下载地址均可。对第三方布局差异做了容错（SKILL.md 位于 zip 根部、普通文件夹、`skills/<name>/` 包装、macOS 的 `__MACOSX`/`.DS_Store` 垃圾文件），并且始终按技能 frontmatter 的 `name` 安装，保证发现与清单的一致性。
 
-内置三个技能，分层协作：[`code2media`](skills/code2media/SKILL.md)（代码转多媒体）是通用渲染引擎——在 AutoClaw 里用内置的 `autoclaw render` 命令，在其它平台上用技能包自带的 Node 脚本，把任意 HTML 变成图片/SVG/分页 PDF/动图；[`poster-maker`](skills/poster-maker/SKILL.md)（海报生成器）与 [`invoice-maker`](skills/invoice-maker/SKILL.md)（发票生成器）是独立优化的场景技能，各自沉淀了平台尺寸表、票据版式规范与质量清单。同一个 zip 可直接发布到任何兼容 SKILL.md 的商店。技能与 batch 模式天然组合：清单里一行 `{"id":"inv-042","task":"用 invoice-maker 技能根据 orders-042.json 生成发票 invoices/042.pdf"}` 就能让一个隔离的 swarm worker 跑同一个技能。
+内置三个技能，分层协作：[`code2media`](skills/code2media/SKILL.md)（代码转多媒体）是通用渲染引擎——在 AutoClaw 里用内置的 `autoclaw render` 命令，在其它平台上用技能包自带的 Node 脚本，把任意 HTML 变成图片/SVG/分页 PDF/动图；[`poster-maker`](skills/poster-maker/SKILL.md)（海报生成器）与 [`invoice-maker`](skills/invoice-maker/SKILL.md)（发票生成器）是独立优化的场景技能，各自沉淀了平台尺寸表、票据版式规范与质量清单。它们都需要渲染引擎，所以不含渲染引擎的构建（`--no-default-features`，最小镜像用的就是它）不内置任何技能，而不是内置了却用不了。同一个 zip 可直接发布到任何兼容 SKILL.md 的商店。技能与 batch 模式天然组合：清单里一行 `{"id":"inv-042","task":"用 invoice-maker 技能根据 orders-042.json 生成发票 invoices/042.pdf"}` 就能让一个隔离的 swarm worker 跑同一个技能。
 
 ### 实战配方
 
@@ -360,11 +360,11 @@ autoclaw batch render-jobs.jsonl -y -c 4
 ## Docker 支持
 
 ### 构建与运行
-仓库的 `Dockerfile` 在 Alpine 容器里构建可执行文件，并以非特权用户在 Alpine 上运行它；内置技能就在可执行文件里。有两种变体：
+仓库的 `Dockerfile` 在 Alpine 容器里构建可执行文件，并以非特权用户在 Alpine 上运行它；完整变体的可执行文件里带着内置技能。有两种变体：
 
 ```bash
 docker build -t autoclaw .                               # 含渲染引擎和中文字体、emoji 字体：138 MB
-docker build --build-arg FEATURES=minimal -t autoclaw:minimal .   # 不含渲染引擎：18 MB
+docker build --build-arg FEATURES=minimal -t autoclaw:minimal .   # 不含渲染引擎和依赖它的内置技能：18 MB
 ```
 
 容器内直接运行无头一次性任务，配合目录挂载操作当前目录：

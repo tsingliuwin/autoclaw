@@ -6,8 +6,9 @@
 #   render   (default) — the rendering engine, with CJK and colour-emoji
 #                        fonts, so render_image, render_pdf and
 #                        `autoclaw render` draw Chinese text and emoji.
-#   minimal             — no rendering engine and no fonts: the smallest
-#                        image, for machines that only run tasks.
+#   minimal             — no rendering engine, no fonts and no built-in
+#                        skills (they all end in a rendering): the
+#                        smallest image, for machines that only run tasks.
 #
 #   docker build -t autoclaw .
 #   docker build --build-arg FEATURES=minimal -t autoclaw:minimal .

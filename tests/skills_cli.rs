@@ -73,13 +73,36 @@ fn text(path: &Path) -> &str {
     path.to_str().expect("a path that is valid text")
 }
 
+/// The skills built into the executable under test. The three of the
+/// repository all end in a rendering, so a build without the rendering
+/// engine carries none.
+fn builtin_skills() -> &'static [&'static str] {
+    if cfg!(feature = "render") {
+        &["code2media", "invoice-maker", "poster-maker"]
+    } else {
+        &[]
+    }
+}
+
 #[test]
 fn list_shows_the_builtin_skills_unpacked_into_the_cache() {
     let workspace = Workspace::new();
     let run = workspace.run(&["skill", "list"]);
     assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
-    assert!(run.stdout.contains("Skills (3):"), "{}", run.stdout);
-    for name in ["code2media", "invoice-maker", "poster-maker"] {
+    if builtin_skills().is_empty() {
+        // Nothing built in: nothing unpacked, and no entry the model would
+        // call in vain.
+        assert!(run.stdout.contains("No skills found."), "{}", run.stdout);
+        assert!(!workspace.cache_dir().exists());
+        return;
+    }
+    assert!(
+        run.stdout
+            .contains(&format!("Skills ({}):", builtin_skills().len())),
+        "{}",
+        run.stdout
+    );
+    for name in builtin_skills() {
         assert!(run.stdout.contains(&format!("  {name} ")), "{}", run.stdout);
         assert!(run.stdout.contains("[builtin]"), "{}", run.stdout);
     }
@@ -93,7 +116,7 @@ fn list_shows_the_builtin_skills_unpacked_into_the_cache() {
         .filter(|path| path.is_dir())
         .collect();
     assert_eq!(unpacked.len(), 1, "{unpacked:?}");
-    for name in ["code2media", "invoice-maker", "poster-maker"] {
+    for name in builtin_skills() {
         let skill_md = unpacked[0].join(name).join("SKILL.md");
         let contents = std::fs::read_to_string(&skill_md).unwrap();
         assert!(contents.contains(&format!("name: {name}")), "{contents}");
@@ -145,8 +168,13 @@ fn install_pack_and_remove_manage_a_skill() {
         "{}",
         run.stdout
     );
-    // The user skill is listed beside the built-in ones.
-    assert!(run.stdout.contains("Skills (4):"), "{}", run.stdout);
+    // The user skill is listed beside the built-in ones, if this build has any.
+    assert!(
+        run.stdout
+            .contains(&format!("Skills ({}):", builtin_skills().len() + 1)),
+        "{}",
+        run.stdout
+    );
 
     let zip = workspace.path().join("demo.zip");
     let run = workspace.run(&["skill", "pack", text(&source_dir), "-o", text(&zip)]);
@@ -184,14 +212,17 @@ fn install_pack_and_remove_manage_a_skill() {
 #[test]
 fn built_in_and_project_skills_are_not_removed_and_unknown_ones_are_reported() {
     let workspace = Workspace::new();
-    let run = workspace.run(&["skill", "remove", "code2media"]);
-    assert_eq!(run.code, 1);
-    assert!(
-        run.stderr
-            .contains("'code2media' is a built-in skill and cannot be removed."),
-        "{}",
-        run.stderr
-    );
+    if let Some(builtin) = builtin_skills().first() {
+        let run = workspace.run(&["skill", "remove", builtin]);
+        assert_eq!(run.code, 1);
+        assert!(
+            run.stderr.contains(&format!(
+                "'{builtin}' is a built-in skill and cannot be removed."
+            )),
+            "{}",
+            run.stderr
+        );
+    }
     let run = workspace.run(&["skill", "remove", "no-such-skill"]);
     assert_eq!(run.code, 1);
     assert!(

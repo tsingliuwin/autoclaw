@@ -171,7 +171,7 @@ autoclaw skill pack <dir>               # zip a skill dir -> <name>-skill-<versi
 
 Install accepts any SKILL.md-compatible package: a local directory, a local zip, or an https download URL. It tolerates third-party layout variance (SKILL.md at the zip root, a plain folder, or a `skills/<name>/` wrapper, macOS `__MACOSX`/`.DS_Store` junk) and always installs under the skill's frontmatter `name`, so discovery and the manifest stay consistent.
 
-Three built-in skills, layered: [`code2media`](skills/code2media/SKILL.md) (Code to Media) is the universal rendering engine — inside AutoClaw it uses the built-in `autoclaw render` command, elsewhere the Node script that ships in the package; [`poster-maker`](skills/poster-maker/SKILL.md) and [`invoice-maker`](skills/invoice-maker/SKILL.md) are independently optimized scenario skills carrying platform size specs, document layout conventions and quality checklists. The same zips publish to any SKILL.md-compatible store. Skills compose with batch mode: one manifest line like `{"id":"inv-042","task":"用 invoice-maker 技能根据 orders-042.json 生成发票 invoices/042.pdf"}` drives an isolated swarm worker through the same skill.
+Three built-in skills, layered: [`code2media`](skills/code2media/SKILL.md) (Code to Media) is the universal rendering engine — inside AutoClaw it uses the built-in `autoclaw render` command, elsewhere the Node script that ships in the package; [`poster-maker`](skills/poster-maker/SKILL.md) and [`invoice-maker`](skills/invoice-maker/SKILL.md) are independently optimized scenario skills carrying platform size specs, document layout conventions and quality checklists. They need the rendering engine, so a build without it (`--no-default-features`, which is what the minimal image uses) carries no built-in skills rather than ones that could not run. The same zips publish to any SKILL.md-compatible store. Skills compose with batch mode: one manifest line like `{"id":"inv-042","task":"用 invoice-maker 技能根据 orders-042.json 生成发票 invoices/042.pdf"}` drives an isolated swarm worker through the same skill.
 
 ### Recipes
 Daily ops sweep on Linux (crontab):
@@ -358,11 +358,11 @@ Runnable examples with committed previews: [examples/render](examples/render/REA
 ## Docker Support
 
 ### Build & Run
-The repository's `Dockerfile` builds the executable in an Alpine container and runs it on Alpine as a user without privileges; the built-in skills are inside the executable. Two variants:
+The repository's `Dockerfile` builds the executable in an Alpine container and runs it on Alpine as a user without privileges; the built-in skills are inside the executable of the full variant. Two variants:
 
 ```bash
 docker build -t autoclaw .                               # with the rendering engine and Chinese / emoji fonts: 138 MB
-docker build --build-arg FEATURES=minimal -t autoclaw:minimal .   # rendering engine left out: 18 MB
+docker build --build-arg FEATURES=minimal -t autoclaw:minimal .   # rendering engine, and the built-in skills that need it, left out: 18 MB
 ```
 
 The container runs headless one-shot tasks against the mounted directory:

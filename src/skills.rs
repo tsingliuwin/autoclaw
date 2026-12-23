@@ -1466,7 +1466,13 @@ mod tests {
     }
 
     #[test]
-    fn the_builtin_archive_carries_the_three_skills() {
+    fn the_builtin_archive_carries_only_skills_this_build_can_run() {
+        if !cfg!(feature = "render") {
+            // Every skill of `skills/` ends in a rendering: a build without
+            // the engine carries none, not ones the model would call in vain.
+            assert!(BUILTIN_SKILLS_ZIP.is_empty());
+            return;
+        }
         let entries = zip::read_zip(BUILTIN_SKILLS_ZIP).unwrap();
         let skill_mds: Vec<&str> = entries
             .iter()

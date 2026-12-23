@@ -458,11 +458,16 @@ fn runs_a_batch_to_completion_and_exits_zero() {
     );
     assert_eq!(mock.served(), 2);
     // Every task is told which skills are installed: the built-in ones,
-    // unpacked into the isolated home.
+    // unpacked into the isolated home. A build without the rendering engine
+    // has none and says nothing about skills.
     let request = mock.last_request();
-    assert!(request.contains("INSTALLED SKILL PACKAGES"), "{request}");
-    assert!(request.contains("code2media (v"), "{request}");
-    assert!(request.contains(".autoclaw"), "{request}");
+    if cfg!(feature = "render") {
+        assert!(request.contains("INSTALLED SKILL PACKAGES"), "{request}");
+        assert!(request.contains("code2media (v"), "{request}");
+        assert!(request.contains(".autoclaw"), "{request}");
+    } else {
+        assert!(!request.contains("INSTALLED SKILL PACKAGES"), "{request}");
+    }
     let results = workspace.results("tasks.results.jsonl");
     assert_eq!(results.len(), 2);
     assert_eq!(results[0]["id"], "t1");

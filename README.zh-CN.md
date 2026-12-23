@@ -303,7 +303,7 @@ AutoClaw 使用层级配置系统。
 - **示例**: "阅读 https://example.com/article 并总结成三点。"
 
 ### 截图
-`take_screenshot` 通过 [`agent-browser`](https://agent-browser.dev) 截取页面：先 `npm install -g agent-browser`，再运行 `agent-browser install` 下载浏览器。没有安装时，工具会说明安装方法。每次截图在独立的会话里进行（1280×720、两倍像素密度；除非另有要求截取整页），结束后关闭该会话。
+`take_screenshot` 通过 [`agent-browser`](https://agent-browser.dev) 截取页面：先 `npm install -g agent-browser`，再运行 `agent-browser install` 下载浏览器。没有安装时，工具会说明安装方法。每次截图在独立的会话里进行（1280×720、两倍像素密度；除非另有要求截取整页），结束后关闭该会话；浏览器以桌面版 Chrome 的身份访问页面。如果页面始终有网络请求（实时仪表盘、聊天窗口等），就无法截图：工具最多等待 25 秒让页面安静下来，然后报错。
 - **示例**: "截取 https://example.com 的屏幕截图并保存为 home.png。"
 
 ### 邮件 (SMTP)

@@ -301,7 +301,7 @@ AutoClaw can search the web if you provide a Tavily API Key during setup or in c
 - **Usage**: "Read https://example.com/article and summarize it in three points."
 
 ### Screenshots
-`take_screenshot` captures a page through [`agent-browser`](https://agent-browser.dev): `npm install -g agent-browser`, then `agent-browser install` to download the browser. Without it the tool explains how to install it. Every screenshot runs in a session of its own (1280×720 at twice the pixel density; the full page unless asked otherwise) and closes it afterwards.
+`take_screenshot` captures a page through [`agent-browser`](https://agent-browser.dev): `npm install -g agent-browser`, then `agent-browser install` to download the browser. Without it the tool explains how to install it. Every screenshot runs in a session of its own (1280×720 at twice the pixel density; the full page unless asked otherwise) and closes it afterwards; the browser presents the User-Agent of a desktop Chrome. A page that never stops sending requests (a live dashboard, a chat) cannot be captured: the tool waits up to 25 seconds for the page to become quiet, then reports an error.
 - **Usage**: "Take a screenshot of https://example.com and save it as home.png."
 
 ### Email (SMTP)

@@ -6,8 +6,9 @@
 //! Every screenshot runs in a session of its own, so the viewport it sets
 //! does not touch the user's own `agent-browser` sessions, and the
 //! session's browser is closed when the screenshot is over, whatever
-//! happened. The commands and their arguments are the only part that
-//! depends on that tool's version; they are all in [`screenshot`].
+//! happened. The commands, their arguments and the environment variable
+//! that sets the User-Agent are the only part that depends on that
+//! tool's version; they are all in [`screenshot`] and [`run`].
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -28,6 +29,9 @@ const DEFAULT_WAIT_SECONDS: f64 = 1.0;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
 /// What the result says when the tool is not installed.
 const NOT_INSTALLED: &str = "Error: agent-browser is not installed. Install it with `npm install -g agent-browser` (then `agent-browser install` to download the browser), or `brew install agent-browser`, to enable this feature.";
+/// The User-Agent of 1.3.8: a desktop Chrome. The tool's browser would
+/// otherwise say `HeadlessChrome`, which some sites refuse to serve.
+const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 /// Distinguishes the sessions of one process.
 static SESSIONS: AtomicU32 = AtomicU32::new(0);
@@ -183,6 +187,10 @@ async fn run(program: &Path, session: &str, arguments: &[String]) -> Result<(), 
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
+    // The browser presents 1.3.8's User-Agent unless the user chose one.
+    if std::env::var_os("AGENT_BROWSER_USER_AGENT").is_none() {
+        command.env("AGENT_BROWSER_USER_AGENT", USER_AGENT);
+    }
     #[cfg(windows)]
     command.creation_flags(crate::shell::CREATE_NO_WINDOW);
     // The command's name for messages: `set viewport`, `open`, `wait`…
@@ -512,6 +520,50 @@ mod tests {
         )
         .await;
         assert_eq!(result, "Error: 'url' and 'outputPath' are required.");
+    }
+
+    /// A stand-in that writes the User-Agent variable it was started with
+    /// to `ua.txt` next to itself.
+    fn agent_reporter(dir: &Path) -> PathBuf {
+        #[cfg(windows)]
+        let (name, script) = (
+            "agent reporter.cmd",
+            "@echo off\r\necho %AGENT_BROWSER_USER_AGENT%> \"%~dp0ua.txt\"\r\nexit /b 0\r\n",
+        );
+        #[cfg(not(windows))]
+        let (name, script) = (
+            "agent reporter",
+            "#!/bin/sh\nprintf '%s' \"$AGENT_BROWSER_USER_AGENT\" > \"$(dirname \"$0\")/ua.txt\"\n",
+        );
+        let program = dir.join(name);
+        std::fs::write(&program, script).unwrap();
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        program
+    }
+
+    #[tokio::test]
+    async fn the_browser_is_told_the_user_agent_of_1_3_8() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut env = ToolEnv::new(AppConfig::default());
+        env.agent_browser = BrowserCommand::Program(agent_reporter(dir.path()));
+        let result = (SCREENSHOT_TOOL.handler)(
+            json!({ "url": "https://example.com", "outputPath": "never.png" }),
+            env,
+        )
+        .await;
+        assert!(
+            result.starts_with("Error taking screenshot: agent-browser"),
+            "{result}"
+        );
+        let reported = std::fs::read_to_string(dir.path().join("ua.txt"))
+            .unwrap()
+            .trim()
+            .to_string();
+        assert_eq!(reported, USER_AGENT);
     }
 
     #[test]

@@ -121,7 +121,7 @@ Add `--json` to print one JSON event per line on stdout (run_start, tool_call, t
 ```bash
 autoclaw "Deploy and report" -y -n --json
 ```
-Token usage is collected only when `AUTOCLOW_INCLUDE_USAGE=1` (or `true`) is set — it is opt-in because not every OpenAI-compatible provider accepts `stream_options.include_usage`.
+Token usage is requested only when `AUTOCLOW_INCLUDE_USAGE=1` (or `true`) is set, because not every OpenAI-compatible provider accepts `stream_options.include_usage`; usage that a provider sends without being asked is recorded all the same.
 
 ### Batch Mode (Swarm Worker)
 Feed a JSONL manifest of tasks; each task runs in a fresh, isolated agent (one task's context never leaks into another) and per-task results are written as JSONL:
@@ -288,7 +288,7 @@ Create a file at `.autoclaw/setting.json`:
 - `AUTOCLOW_INCLUDE_USAGE`: set to `1`/`true` to request token usage from the API (opt-in).
 - `TAVILY_API_KEY`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`, `FEISHU_WEBHOOK`/`FEISHU_KEYWORD`, `DINGTALK_WEBHOOK`/`DINGTALK_KEYWORD`, `WECOM_WEBHOOK`/`WECOM_KEYWORD`: tool credentials as an alternative to setup.
 
-The sandbox settings and resource limits are configuration keys only; they have no environment variable.
+`sandboxNet` and the resource limits (`maxMemoryMb`, `maxCpuSeconds`, `maxProcesses`) are configuration keys only; they have no environment variable.
 
 ## Integrations
 

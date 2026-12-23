@@ -122,7 +122,7 @@ autoclaw "检查磁盘使用情况并将报告保存到 usage.txt" --no-interact
 ```bash
 autoclaw "执行部署并汇报" -y -n --json
 ```
-Token 用量仅在设置 `AUTOCLOW_INCLUDE_USAGE=1`（或 `true`）时才收集——这是可选项，因为并非所有 OpenAI 兼容端点都接受 `stream_options.include_usage`。
+只有在设置 `AUTOCLOW_INCLUDE_USAGE=1`（或 `true`）时才会向服务商请求 Token 用量，因为并非所有 OpenAI 兼容端点都接受 `stream_options.include_usage`；服务商主动返回的用量照常记录。
 
 ### 批处理模式 (蜂群工人)
 把 JSONL 任务清单交给 AutoClaw；每个任务在全新的隔离 Agent 中执行（任务之间上下文互不污染），结果逐行写入 JSONL 文件：
@@ -290,7 +290,7 @@ AutoClaw 使用层级配置系统。
 - `AUTOCLOW_INCLUDE_USAGE`: 设为 `1`/`true` 时向 API 请求 token 用量（可选开启）。
 - `TAVILY_API_KEY`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`, `FEISHU_WEBHOOK`/`FEISHU_KEYWORD`, `DINGTALK_WEBHOOK`/`DINGTALK_KEYWORD`, `WECOM_WEBHOOK`/`WECOM_KEYWORD`: 工具凭据，可作为 setup 的替代方式。
 
-沙箱设置和资源上限只能写在配置文件里，没有对应的环境变量。
+`sandboxNet` 和资源上限（`maxMemoryMb`、`maxCpuSeconds`、`maxProcesses`）只能写在配置文件里，没有对应的环境变量。
 
 ## 集成功能
 

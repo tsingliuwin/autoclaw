@@ -62,7 +62,7 @@ AutoClaw 是一款针对 **“无界面系统” (Headless Systems)** 的高稳�
 ## 安装
 
 ### 用户安装
-通过 npm 全局安装——安装包会带上与你平台对应的可执行文件（Linux、macOS、Windows，x64 或 arm64）；Node 只在安装时用到：
+通过 npm 全局安装——安装包会带上与你平台对应的可执行文件（Linux、macOS、Windows，x64 或 arm64）；npm 装出来的 `autoclaw` 命令是一个很小的启动器，所以安装和启动它都需要 Node，可执行文件本身不需要：
 ```bash
 npm install -g autoclaw
 ```

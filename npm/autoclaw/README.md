@@ -2,7 +2,8 @@
 
 This package installs the `autoclaw` command: the AutoClaw executable for
 your platform and a small launcher that runs it. AutoClaw itself is a
-self-contained program written in Rust; Node is only needed to install it.
+self-contained program written in Rust; Node is needed to install this
+package and to start the command, not by the program itself.
 
 ```bash
 npm install -g autoclaw

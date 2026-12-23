@@ -61,7 +61,7 @@ Since version 2.0 AutoClaw is a single Rust executable. It runs a batch of 200 t
 ## Installation
 
 ### User Installation
-Install globally via npm — the package brings the executable built for your platform (Linux, macOS or Windows on x64 or arm64); Node is needed for the installation only:
+Install globally via npm — the package brings the executable built for your platform (Linux, macOS or Windows on x64 or arm64); the `autoclaw` command it installs is a small launcher, so Node is needed to install it and to start it — the executable itself needs none:
 ```bash
 npm install -g autoclaw
 ```

@@ -25,7 +25,8 @@ function temporary(fn) {
 }
 
 // A stand-in executable that prints its arguments one per line and exits
-// with the number given as AUTOCLAW_EXIT.
+// with the number given as AUTOCLAW_EXIT. It is made executable, as a
+// platform package's binary is, so that it also runs on Linux and macOS.
 function fakeExecutable(dir) {
   const script = path.join(dir, 'fake.js');
   fs.writeFileSync(
@@ -35,12 +36,15 @@ function fakeExecutable(dir) {
       'for (const argument of process.argv.slice(2)) console.log(argument);',
       'process.exit(Number(process.env.AUTOCLAW_EXIT || 0));',
       '',
-    ].join('\n')
+    ].join('\n'),
+    { mode: 0o755 }
   );
   return script;
 }
 
-// A platform package holding that stand-in, found through NODE_PATH.
+// A platform package holding that stand-in, placed as an install places
+// it — in a `node_modules` directory, here one named by NODE_PATH because
+// the package itself is not installed.
 function fakePackage(dir, name, executable) {
   const pkg = path.join(dir, 'node_modules', name);
   fs.mkdirSync(pkg, { recursive: true });
@@ -49,7 +53,9 @@ function fakePackage(dir, name, executable) {
     JSON.stringify({ name, version: '0.0.0', main: 'index.js' })
   );
   fs.writeFileSync(path.join(pkg, 'index.js'), '');
-  fs.copySync(executable, path.join(pkg, 'autoclaw'));
+  const binary = path.join(pkg, 'autoclaw');
+  fs.copyFileSync(executable, binary);
+  fs.chmodSync(binary, 0o755);
 }
 
 function launch(args, env) {
@@ -62,7 +68,7 @@ function launch(args, env) {
 test('runs the executable of this platform with the arguments', { skip: os.platform() === 'win32' }, () => {
   temporary((dir) => {
     fakePackage(dir, `autoclaw-${platform}`, fakeExecutable(dir));
-    const result = launch(['doctor', '--help', 'a b'], { NODE_PATH: dir });
+    const result = launch(['doctor', '--help', 'a b'], { NODE_PATH: path.join(dir, 'node_modules') });
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(result.stdout.split('\n').filter(Boolean), ['doctor', '--help', 'a b']);
   });
@@ -71,7 +77,7 @@ test('runs the executable of this platform with the arguments', { skip: os.platf
 test('passes the exit code on', { skip: os.platform() === 'win32' }, () => {
   temporary((dir) => {
     fakePackage(dir, `autoclaw-${platform}`, fakeExecutable(dir));
-    const result = launch([], { NODE_PATH: dir, AUTOCLAW_EXIT: '130' });
+    const result = launch([], { NODE_PATH: path.join(dir, 'node_modules'), AUTOCLAW_EXIT: '130' });
     assert.equal(result.status, 130, result.stderr);
   });
 });
@@ -87,7 +93,7 @@ test('AUTOCLAW_BINARY names the executable directly', { skip: os.platform() === 
 test('says when the executable is not installed', () => {
   temporary((dir) => {
     // No platform package on the search path at all.
-    const result = launch([], { NODE_PATH: dir });
+    const result = launch([], { NODE_PATH: path.join(dir, 'node_modules') });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /the executable for .* is not installed/);
     assert.match(result.stderr, /--include=optional/);

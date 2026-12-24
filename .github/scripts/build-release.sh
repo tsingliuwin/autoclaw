@@ -40,30 +40,54 @@ version=${3#v}
 cd "$(dirname "$0")/../.."
 bin="target/$target/release"
 
-# What the cross build of linux-arm64 needs; empty for every other build.
-cross=()
 case "$platform" in
-  linux-arm64)
-    if [ "$(uname -m)" != aarch64 ]; then
-      : "${ZIG:?Zig is needed for the cross build of linux-arm64: set ZIG to its path}"
-      triple=aarch64-linux-musl
-      cross+=(
-        "CC_aarch64-unknown-linux-musl=$ZIG cc -target $triple"
-        "AR_aarch64-unknown-linux-musl=$ZIG ar"
-        "RANLIB_aarch64-unknown-linux-musl=$ZIG ranlib"
-        "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=$ZIG cc -target $triple"
-      )
-    fi
-    ;;
-  linux-x64 | win32-x64 | darwin-x64 | darwin-arm64) ;;
+  linux-x64 | linux-arm64 | win32-x64 | darwin-x64 | darwin-arm64) ;;
   *)
     echo "unknown platform '$platform'" >&2
     exit 1
     ;;
 esac
 
-if [ ${#cross[@]} -gt 0 ]; then
-  env "${cross[@]}" cargo build --release --locked --target "$target"
+# The cross build of linux-arm64 on an x64 machine: Zig compiles and links
+# the C code, which only `ring` has. Everything it needs is given to the
+# build with `env`; the other builds are plain.
+cross=false
+if [ "$platform" = linux-arm64 ] && [ "$(uname -m)" != aarch64 ]; then
+  : "${ZIG:?Zig is needed for the cross build of linux-arm64: set ZIG to its path}"
+  # Zig is told the target here, in its own spelling, and brings the C
+  # library with its start files. The build appends the target in Rust's
+  # spelling, which Zig cannot read, and adds start files of its own, which
+  # would be there twice, and a workaround for a processor erratum that
+  # Zig's linker does not know: the wrapper that is the compiler drops the
+  # first and the third, a flag to the compiler the second.
+  triple=aarch64-linux-musl
+  wrap=$(mktemp -d)
+  trap 'rm -rf "$wrap"' EXIT
+  cat >"$wrap/zig-cc" <<'EOF'
+#!/usr/bin/env bash
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    --target=* | -Wl,--fix-cortex-a53-843419) continue ;;
+  esac
+  args+=("$arg")
+done
+exec "$ZIG" cc -target "$TRIPLE" "${args[@]}"
+EOF
+  chmod 755 "$wrap/zig-cc"
+  cross=true
+fi
+
+if [ "$cross" = true ]; then
+  env \
+    "CC_aarch64-unknown-linux-musl=$wrap/zig-cc" \
+    "AR_aarch64-unknown-linux-musl=$ZIG ar" \
+    "RANLIB_aarch64-unknown-linux-musl=$ZIG ranlib" \
+    "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=$wrap/zig-cc" \
+    "ZIG=$ZIG" \
+    "TRIPLE=$triple" \
+    "RUSTFLAGS=-C link-self-contained=no" \
+    cargo build --release --locked --target "$target"
 else
   cargo build --release --locked --target "$target"
 fi
@@ -109,7 +133,8 @@ fi
   fi >"$archive.sha256"
 )
 
-# The npm package of the platform.
-npm/pack.sh "$version" "$platform=dist/$(basename "$exe")"
+# The npm package of the platform. The script is run through bash: in a
+# checkout it has no permission to run of its own.
+bash npm/pack.sh "$version" "$platform=dist/$(basename "$exe")"
 mv npm/dist/*.tgz out/
 ls -l out/

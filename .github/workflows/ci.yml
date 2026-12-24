@@ -91,3 +91,11 @@ jobs:
       - run: npm test
         working-directory: npm/autoclaw
 
+  release-builds:
+    # The builds and packages of a release, so that the recipe of the
+    # release workflow is tried on every push and not first on a tag.
+    # The packages get a version that is never published.
+    uses: ./.github/workflows/build.yml
+    with:
+      version: 0.0.0-ci
+

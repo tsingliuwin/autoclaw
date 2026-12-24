@@ -1,0 +1,99 @@
+name: Release build
+
+# Builds the program for the five platforms of a release and packages each
+# build: what the release workflow does before it publishes. CI calls it on
+# every push, so that the recipe is tried before a release needs it.
+# `.github/scripts/build-release.sh` builds, starts and packages one
+# platform and leaves everything in `out/`.
+#
+# The Linux x64 executable is built the way the Docker image builds it, in
+# an Alpine container linked against musl, so the same executable runs on
+# any distribution.
+#
+# The arm64 builds are cross builds on x64 runners (see the script): the
+# arm64 runners are scarce, and on 23 December 2026 GitHub assigned no
+# macOS arm64 runner to this repository twice. The macOS runner is the
+# Intel one: `macos-13`, the former Intel label, was retired on
+# 8 December 2025.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version of the npm packages, with or without the "v" of the tag
+        required: true
+        type: string
+
+jobs:
+  linux-x64:
+    name: linux-x64
+    runs-on: ubuntu-latest
+    container: rust:1-alpine3.21
+    steps:
+      # The script runs in bash, and the npm package needs npm.
+      - name: Alpine tools
+        run: apk add --no-cache bash nodejs npm
+
+      - uses: actions/checkout@v4
+
+      - name: Build, start and package
+        shell: bash
+        run: bash .github/scripts/build-release.sh x86_64-unknown-linux-musl linux-x64 "${{ inputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: out/
+          if-no-files-found: error
+
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-unknown-linux-musl
+            platform: linux-arm64
+            os: ubuntu-latest
+          - target: x86_64-pc-windows-msvc
+            platform: win32-x64
+            os: windows-latest
+          - target: x86_64-apple-darwin
+            platform: darwin-x64
+            os: macos-15-intel
+          - target: aarch64-apple-darwin
+            platform: darwin-arm64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Zig and qemu-user, for the cross build of linux-arm64
+        if: matrix.platform == 'linux-arm64'
+        run: |
+          set -eu
+          python3 -m venv /opt/zig
+          /opt/zig/bin/pip install 'ziglang==0.13.0'
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+          # The package `ziglang` holds the Zig program; its path is given
+          # to the build script.
+          /opt/zig/bin/python -c 'import os, ziglang; print("ZIG=" + os.path.join(os.path.dirname(ziglang.__file__), "zig"))' >>"$GITHUB_ENV"
+
+      - name: Build, start and package
+        shell: bash
+        run: bash .github/scripts/build-release.sh "${{ matrix.target }}" "${{ matrix.platform }}" "${{ inputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: out/
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-24)
 
 AutoClaw 2.0 is the same program written in Rust: one executable of about 10 MB without the rendering engine, which runs a batch of 200 tasks in 10–20 MB of memory where 1.3.8 needed about 175 MB. The commands, arguments, configuration keys, environment variables, exit codes, the names of the 16 tools and their result texts are those of 1.3.8; this entry lists what is new and what deliberately differs. The TypeScript program of 1.x is preserved on the branch `typescript-v1`.
 

@@ -1,118 +1,78 @@
 name: Release
 
-# A tag `v<version>` builds the program for every platform, puts the
-# archives and their checksums on the GitHub release of that tag, and
-# publishes the npm packages (the `autoclaw` launcher and one package per
-# platform). Publishing needs the `NPM_TOKEN` secret, an automation token of
-# the npm account, in the `npm` environment.
+# A tag `v<version>` builds the program for every platform (the workflow
+# `build.yml`, which CI runs on every push), then puts the archives and
+# their checksums on the GitHub release of that tag and publishes the npm
+# packages: the five platform packages, then the `autoclaw` launcher that
+# depends on them. Both need every build to have succeeded.
 #
 # The archives are `autoclaw-<platform>.tar.gz` with the executable
 # `autoclaw` at the top, and `autoclaw-win32-x64.zip` with `autoclaw.exe`;
 # `install.sh` downloads the former. Each archive has a `.sha256` file next
 # to it.
+#
+# Publishing needs the `NPM_TOKEN` secret, an automation token of the npm
+# account, in the `npm` environment. It is checked before anything is
+# built, so a missing or expired token costs a minute and not a release
+# without its packages. A version can be published to npm only once, so
+# the publishing skips what is already there: after a failed run, "Re-run
+# failed jobs" publishes what is missing and nothing twice.
 
 on:
   push:
     tags: ["v*"]
 
 jobs:
-  build:
-    name: ${{ matrix.platform }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Linux: statically linked against musl, built in an Alpine
-          # container, so the same executable runs on any distribution.
-          # arm64 is built on an arm64 runner rather than emulated.
-          - target: x86_64-unknown-linux-musl
-            platform: linux-x64
-            os: ubuntu-latest
-            container: rust:1-alpine3.21
-          - target: aarch64-unknown-linux-musl
-            platform: linux-arm64
-            os: ubuntu-24.04-arm
-            container: rust:1-alpine3.21
-          - target: x86_64-pc-windows-msvc
-            platform: win32-x64
-            os: windows-latest
-          # `macos-15-intel` is the Intel macOS runner: `macos-13`, the former
-          # Intel label, was retired on 8 December 2025.
-          - target: x86_64-apple-darwin
-            platform: darwin-x64
-            os: macos-15-intel
-          - target: aarch64-apple-darwin
-            platform: darwin-arm64
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
+  token:
+    # Nothing is built or released while the npm token does not work.
+    name: npm token
+    runs-on: ubuntu-latest
+    environment: npm
     steps:
-      # The container's tools come before the checkout, which needs Node.
-      - name: Alpine build tools
-        if: matrix.container
-        run: apk add --no-cache nodejs npm
-
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        if: ${{ !matrix.container }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
         with:
-          key: ${{ matrix.target }}
-
-      - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Package
-        shell: bash
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: The token identifies an npm account
         env:
-          PLATFORM: ${{ matrix.platform }}
-          VERSION: ${{ github.ref_name }}
-        run: |
-          set -eu
-          version="${VERSION#v}"
-          bin="target/${{ matrix.target }}/release"
-          mkdir -p out dist
-          if [ "$PLATFORM" = win32-x64 ]; then
-            cp "$bin/autoclaw.exe" dist/autoclaw.exe
-            cp LICENSE THIRD_PARTY_LICENSES.md assets/fonts/LICENSE-Geist.txt dist/
-            powershell -NoProfile -Command "Compress-Archive -Path dist/* -DestinationPath out/autoclaw-$PLATFORM.zip"
-            archive="out/autoclaw-$PLATFORM.zip"
-          else
-            cp "$bin/autoclaw" dist/autoclaw
-            cp LICENSE THIRD_PARTY_LICENSES.md assets/fonts/LICENSE-Geist.txt dist/
-            (cd dist && tar -czf "../out/autoclaw-$PLATFORM.tar.gz" autoclaw LICENSE THIRD_PARTY_LICENSES.md LICENSE-Geist.txt)
-            archive="out/autoclaw-$PLATFORM.tar.gz"
-          fi
-          sha256sum "$archive" >"$archive.sha256"
-          # The npm package of this platform.
-          if [ "$PLATFORM" = win32-x64 ]; then
-            npm/pack.sh "$version" "$PLATFORM=dist/autoclaw.exe"
-          else
-            npm/pack.sh "$version" "$PLATFORM=dist/autoclaw"
-          fi
-          mv npm/dist/*.tgz out/
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm whoami
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-${{ matrix.platform }}
-          path: out/
-          if-no-files-found: error
+  build:
+    needs: token
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ github.ref_name }}
 
   release:
-    # Everything built: attach the archives and the checksums to the release.
+    # Everything built: attach the archives and the checksums to the
+    # release, with the entry of the version from the changelog as its text.
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: release
           pattern: release-*
           merge-multiple: true
+      - name: The changelog entry of this version
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${VERSION#v}"
+          awk -v heading="## $version " '
+            /^## / { found = index($0, heading) == 1; next }
+            found
+          ' CHANGELOG.md >notes.md
+          # The release is not held back by a changelog without the entry.
+          test -s notes.md || echo "::warning::CHANGELOG.md has no entry for $version; the release is created without a text"
       - uses: softprops/action-gh-release@v2
         with:
+          body_path: notes.md
           files: |
             release/autoclaw-*.tar.gz
             release/autoclaw-*.tar.gz.sha256
@@ -153,14 +113,31 @@ jobs:
           }
           fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
           EOF
-      - name: Publish
+      - name: Publish what is not on npm yet
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ github.ref_name }}
         run: |
           set -eu
+          version="${VERSION#v}"
+          published() {
+            npm view "$1@$version" version >/dev/null 2>&1
+          }
           for package in release/autoclaw-*-*.tgz; do
+            # autoclaw-<platform>-<version>.tgz
+            name=$(basename "$package" .tgz)
+            name=${name#autoclaw-}
+            name=${name%-$version}
+            if published "$name"; then
+              echo "$name@$version is on npm already."
+              continue
+            fi
             npm publish "$package" --access public
           done
           cd npm/autoclaw
           npm pack --pack-destination ../../release >/dev/null
-          npm publish "../../release/autoclaw-$(node -p "require('./package.json').version").tgz" --access public
+          if published autoclaw; then
+            echo "autoclaw@$version is on npm already."
+          else
+            npm publish "../../release/autoclaw-$version.tgz" --access public
+          fi

@@ -9,4 +9,5 @@ test-poster.*
 
 # Rust build output and local tooling
 /target
+/out
 .zcode/

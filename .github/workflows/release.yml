@@ -144,10 +144,12 @@ jobs:
           # The script is given by its full path: the launcher is published
           # from its directory.
           tail_script="$PWD/.github/scripts/run-with-tail.sh"
+          # The path is given with `./`: npm reads `name/name` as a
+          # repository on GitHub before it looks for a file.
           publish() {
             local attempt
             for attempt in 1 2 3; do
-              if bash "$tail_script" npm publish "$1" --access public; then
+              if bash "$tail_script" npm publish "./$1" --access public; then
                 return 0
               fi
               if published "$2"; then

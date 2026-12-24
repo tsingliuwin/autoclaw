@@ -11,12 +11,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const PLATFORMS = {
+// The suffix of the npm package built for each platform, which the launcher
+// names as `os.platform()` and `os.arch()` do. The package of the Windows
+// build is `autoclaw-windows-x64`: npm refused `autoclaw-win32-x64` as the
+// name of a new package ("Package name triggered spam detection", on
+// 24 December 2026) and took the four other names.
+const PACKAGES = {
   'linux-x64': 'linux-x64',
   'linux-arm64': 'linux-arm64',
   'darwin-x64': 'darwin-x64',
   'darwin-arm64': 'darwin-arm64',
-  'win32-x64': 'win32-x64',
+  'win32-x64': 'windows-x64',
 };
 
 // The exit status is left in `process.exitCode` rather than passed to
@@ -28,8 +33,8 @@ function fail(message) {
 }
 
 function executableOf(platform) {
-  const known = PLATFORMS[platform];
-  if (!known) {
+  const suffix = PACKAGES[platform];
+  if (!suffix) {
     fail(
       `there is no build for ${platform}. ` +
         'The builds are for Linux and macOS on x64 and arm64, and Windows on x64; ' +
@@ -38,12 +43,12 @@ function executableOf(platform) {
     return null;
   }
   const executable = path.join(
-    packageDirectory(`autoclaw-${known}`),
-    known.startsWith('win32-') ? 'autoclaw.exe' : 'autoclaw'
+    packageDirectory(`autoclaw-${suffix}`),
+    platform.startsWith('win32-') ? 'autoclaw.exe' : 'autoclaw'
   );
   if (!fs.existsSync(executable)) {
     fail(
-      `the executable for ${known} is not installed. ` +
+      `the executable for ${suffix} is not installed. ` +
         'Reinstall with npm, making sure optional dependencies are included ' +
         '(npm install autoclaw --include=optional): the platform package is ' +
         'an optional dependency that package managers may skip. ' +

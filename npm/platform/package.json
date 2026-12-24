@@ -1,5 +1,5 @@
 {
-  "name": "autoclaw-__PLATFORM__",
+  "name": "__NAME__",
   "version": "__VERSION__",
   "description": "The AutoClaw executable for __PLATFORM__ (installed by the autoclaw package)",
   "license": "MIT",

@@ -55,6 +55,6 @@
     "autoclaw-linux-arm64": "2.0.0",
     "autoclaw-darwin-x64": "2.0.0",
     "autoclaw-darwin-arm64": "2.0.0",
-    "autoclaw-win32-x64": "2.0.0"
+    "autoclaw-windows-x64": "2.0.0"
   }
 }

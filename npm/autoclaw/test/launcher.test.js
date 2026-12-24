@@ -110,9 +110,10 @@ test('says when a file named as the executable does not run', () => {
 
 test('the package manifest lists a build for every platform the launcher knows', () => {
   const manifest = require('../package.json');
-  const known = /'((?:linux|darwin|win32)-(?:x64|arm64))': '\1'/g;
+  // Each platform with the suffix of its package in the launcher.
+  const known = /'((?:linux|darwin|win32)-(?:x64|arm64))': '([a-z0-9-]+)'/g;
   const source = fs.readFileSync(launcher, 'utf8');
-  const listed = [...source.matchAll(known)].map((match) => `autoclaw-${match[1]}`).sort();
+  const listed = [...source.matchAll(known)].map((match) => `autoclaw-${match[2]}`).sort();
   assert.deepEqual(Object.keys(manifest.optionalDependencies).sort(), listed);
   for (const name of listed) {
     assert.equal(manifest.optionalDependencies[name], manifest.version);

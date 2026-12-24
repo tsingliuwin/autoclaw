@@ -11,7 +11,7 @@ autoclaw setup
 ```
 
 The executable for a platform comes with the matching optional dependency
-(`autoclaw-linux-x64`, `autoclaw-darwin-arm64`, `autoclaw-win32-x64`, …).
+(`autoclaw-linux-x64`, `autoclaw-darwin-arm64`, `autoclaw-windows-x64`, …).
 When your package manager skips optional dependencies, install it with
 `--include=optional`, or download the executable from the releases page and
 point the launcher at it with `AUTOCLAW_BINARY`.

@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Makes the npm packages of one release: for every platform given, the
-# package `autoclaw-<platform>` holding the executable, and its tarball.
-# The `autoclaw` package (in npm/autoclaw) depends on them.
+# package `autoclaw-<platform>` holding the executable, and its tarball —
+# for Windows the package is autoclaw-windows-x64 (see below). The
+# `autoclaw` package (in npm/autoclaw) depends on them.
 #
 #   npm/pack.sh <version> <platform>=<executable>...
 #
 # where <platform> is linux-x64, linux-arm64, darwin-x64, darwin-arm64 or
 # win32-x64, and <executable> is the program built for it. The packages and
-# the tarballs land in npm/dist/. Publishing is a separate step:
-#   for tgz in npm/dist/*.tgz; do npm publish "$tgz"; done
+# the tarballs land in npm/dist/. Publishing is a separate step, with each
+# tarball given by a path that starts with ./ (npm reads `name/name` as a
+# repository on GitHub):
+#   for tgz in npm/dist/*.tgz; do npm publish "./$tgz"; done
 #   npm publish npm/autoclaw
 
 set -eu
@@ -43,7 +46,13 @@ for pair in "$@"; do
     exit 1
   fi
 
-  name="autoclaw-$platform"
+  # The name of the package is the platform, except for Windows: npm
+  # refused "autoclaw-win32-x64" as the name of a new package ("Package
+  # name triggered spam detection", on 24 December 2026).
+  case "$platform" in
+    win32-x64) name=autoclaw-windows-x64 ;;
+    *) name="autoclaw-$platform" ;;
+  esac
   package="$dist/$name"
   mkdir -p "$package"
   # The licence of the program and, for the built-in Geist font, the notice
@@ -51,7 +60,8 @@ for pair in "$@"; do
   cp "$here/../LICENSE" "$package/LICENSE"
   cp "$here/../THIRD_PARTY_LICENSES.md" "$package/THIRD_PARTY_LICENSES.md"
   cp "$here/../assets/fonts/LICENSE-Geist.txt" "$package/LICENSE-Geist.txt"
-  sed -e "s/__PLATFORM__/$platform/g" \
+  sed -e "s/__NAME__/$name/" \
+      -e "s/__PLATFORM__/$platform/g" \
       -e "s/__OS__/$os/g" \
       -e "s/__ARCH__/$arch/g" \
       -e "s/__VERSION__/$version/g" \

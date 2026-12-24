@@ -16,11 +16,20 @@ name: Release
 # built, so a missing or expired token costs a minute and not a release
 # without its packages. A version can be published to npm only once, so
 # the publishing skips what is already there: after a failed run, "Re-run
-# failed jobs" publishes what is missing and nothing twice.
+# failed jobs" publishes what is missing and nothing twice. When the
+# workflow itself has to change first, the release of the tag runs again
+# from the branch with the change (Run workflow, with the tag given): a
+# run of a tag keeps the workflow of the tag's commit.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to release, v<version>
+        required: true
+        type: string
 
 jobs:
   token:
@@ -42,7 +51,7 @@ jobs:
     needs: token
     uses: ./.github/workflows/build.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ inputs.tag || github.ref_name }}
 
   release:
     # Everything built: attach the archives and the checksums to the
@@ -60,7 +69,7 @@ jobs:
           merge-multiple: true
       - name: The changelog entry of this version
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
           version="${VERSION#v}"
@@ -98,7 +107,7 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: Version of the launcher and of the packages it depends on
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
           version="${VERSION#v}"
@@ -114,30 +123,55 @@ jobs:
           fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
           EOF
       - name: Publish what is not on npm yet
+        # The output's last lines become an annotation when this fails, so
+        # the cause is on the run page.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
           version="${VERSION#v}"
+          node --version
+          npm --version
+          npm config get registry
+          npm whoami
           published() {
             npm view "$1@$version" version >/dev/null 2>&1
+          }
+          # A package is published on its own and tried three times, with
+          # what is on npm checked in between, so that a failure names the
+          # package and nothing is sent again after it was accepted.
+          # The script is given by its full path: the launcher is published
+          # from its directory.
+          tail_script="$PWD/.github/scripts/run-with-tail.sh"
+          publish() {
+            local attempt
+            for attempt in 1 2 3; do
+              if bash "$tail_script" npm publish "$1" --access public; then
+                return 0
+              fi
+              if published "$2"; then
+                return 0
+              fi
+              echo "Attempt $attempt to publish $2 failed."
+              sleep 30
+            done
+            return 1
           }
           for package in release/autoclaw-*-*.tgz; do
             # autoclaw-<platform>-<version>.tgz
             name=$(basename "$package" .tgz)
-            name=${name#autoclaw-}
             name=${name%-$version}
             if published "$name"; then
               echo "$name@$version is on npm already."
               continue
             fi
-            npm publish "$package" --access public
+            publish "$package" "$name"
           done
           cd npm/autoclaw
           npm pack --pack-destination ../../release >/dev/null
           if published autoclaw; then
             echo "autoclaw@$version is on npm already."
           else
-            npm publish "../../release/autoclaw-$version.tgz" --access public
+            publish "../../release/autoclaw-$version.tgz" autoclaw
           fi
